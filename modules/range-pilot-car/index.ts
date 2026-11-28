@@ -46,6 +46,14 @@ export interface CarState {
     arrivalPct: number;
     status: 'ok' | 'tight' | 'no';
   } | null;
+  /** speed band for the background of the car picture: 0 up to 50 km/h, 1 to 90, 2 to 130, 3 faster */
+  speedBand: number;
+  /** the car is charging (seen over OBD) */
+  charging: boolean;
+  /** state of the OBD link, for the switch on the car screen */
+  obdStatus: string;
+  /** an adapter has been connected before, so the car screen may switch it on */
+  obdSetUp: boolean;
 }
 
 /** A destination picked on the car screen (route already calculated there), or a request to clear it. */
@@ -68,6 +76,7 @@ const native =
   Platform.OS === 'android'
     ? requireOptionalNativeModule<{ setState(json: string): void; takeReserve?(): number;
         takeDestination?(): string;
+        takeObd?(): string;
         bubbleAllowed?(): boolean;
         openBubblePermission?(): void;
         showBubble?(): void;
@@ -104,6 +113,16 @@ export function takeCarDestination(): CarDestination | null {
     if (d?.clear) return { clear: true };
     if (typeof d?.lat !== 'number' || typeof d?.lon !== 'number' || typeof d?.routeKm !== 'number') return null;
     return d as CarDestination;
+  } catch {
+    return null;
+  }
+}
+
+/** OBD switched on or off on the car screen since the last call, or null. */
+export function takeCarObd(): 'on' | 'off' | null {
+  try {
+    const v = native?.takeObd?.();
+    return v === 'on' || v === 'off' ? v : null;
   } catch {
     return null;
   }

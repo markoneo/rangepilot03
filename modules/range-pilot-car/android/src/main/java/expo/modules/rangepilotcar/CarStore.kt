@@ -36,7 +36,15 @@ class CarState(
   val googleKey: String,
   /** destinations used before, newest first */
   val recents: List<CarPlace>,
-  val dest: DestInfo?
+  val dest: DestInfo?,
+  /** speed band for the picture's background, 0..3 (see DashImage.speedBand) */
+  val speedBand: Int,
+  /** the car is charging (seen over OBD) */
+  val charging: Boolean,
+  /** "off" | "connecting" | "connected" | "lost" | "unsupported-car" */
+  val obdStatus: String,
+  /** an adapter has been connected before, so it can be switched on from the car */
+  val obdSetUp: Boolean
 )
 
 object CarStore {
@@ -44,6 +52,8 @@ object CarStore {
   private const val KEY = "state"
   private const val KEY_RESERVE = "pending_reserve"
   private const val KEY_DEST = "pending_destination"
+  private const val KEY_OBD = "pending_obd"
+  private const val OBD_WAIT_MS = 60_000L
 
   fun write(context: Context, json: String) {
     context.applicationContext
@@ -126,7 +136,11 @@ object CarStore {
         planConsumption = o.optDouble("planConsumption", consumption),
         googleKey = o.optString("googleKey", ""),
         recents = recents,
-        dest = dest
+        dest = dest,
+        speedBand = Math.max(0, Math.min(3, o.optInt("speedBand", 0))),
+        charging = o.optBoolean("charging", false),
+        obdStatus = o.optString("obdStatus", if (o.optBoolean("obd", false)) "connected" else "off"),
+        obdSetUp = o.optBoolean("obdSetUp", false)
       )
     } catch (e: Exception) {
       null
@@ -161,6 +175,34 @@ object CarStore {
   fun takePendingDestination(context: Context): String {
     val v = pendingDestination(context)
     if (v.isNotEmpty()) setPendingDestination(context, "")
+    return v
+  }
+
+  // ---- OBD switched on or off on the car screen, for the app to pick up ----
+
+  /** "on", "off" or "" (nothing waiting). A tap the app did not pick up within a minute is dropped. */
+  fun pendingObd(context: Context): String {
+    val raw = context.applicationContext
+      .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      .getString(KEY_OBD, "") ?: ""
+    val cut = raw.indexOf('|')
+    if (cut <= 0) return ""
+    val at = raw.substring(cut + 1).toLongOrNull() ?: return ""
+    if (Math.abs(System.currentTimeMillis() - at) > OBD_WAIT_MS) return ""
+    return raw.substring(0, cut)
+  }
+
+  fun setPendingObd(context: Context, value: String) {
+    context.applicationContext
+      .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putString(KEY_OBD, if (value.isEmpty()) "" else value + "|" + System.currentTimeMillis())
+      .apply()
+  }
+
+  fun takePendingObd(context: Context): String {
+    val v = pendingObd(context)
+    if (v.isNotEmpty()) setPendingObd(context, "")
     return v
   }
 }

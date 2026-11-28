@@ -53,5 +53,11 @@ class RangePilotCarModule : Module() {
       val context = appContext.reactContext
       if (context != null) CarStore.takePendingDestination(context) else ""
     }
+
+    // OBD switched "on" or "off" on the car screen since the last call, or "".
+    Function("takeObd") {
+      val context = appContext.reactContext
+      if (context != null) CarStore.takePendingObd(context) else ""
+    }
   }
 }
