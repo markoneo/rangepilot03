@@ -93,6 +93,7 @@ export default function CarScanScreen() {
   const [hits, setHits] = useState<Hit[]>([]);
   const [progress, setProgress] = useState<{ done: number; hits: number } | null>(null);
   const stop = useRef(false);
+  const [current, setCurrent] = useState<string | null>(null);
   const [units, setUnits] = useState<UnitInfo[] | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
 
@@ -124,17 +125,28 @@ export default function CarScanScreen() {
     }
   };
 
-  const doBlock = async () => {
-    if (!next) return;
+  /** Up to `count` blocks in a row. Each one compares the fault codes before and after; anything unusual ends the run. */
+  const doBlocks = async (count: number) => {
+    const todo = BLOCKS.filter((b) => !done.includes(b)).slice(0, count);
+    if (!todo.length) return;
     const ok = await confirm(
-      `Scan block ${next}xx?`,
-      'Car parked, not plugged in, switched on. 256 read-only questions to the battery unit, about one minute. Fault codes are checked before and after.',
+      count === 1 ? `Scan block ${todo[0]}xx?` : `Scan ${todo.length} blocks (${todo[0]}xx to ${todo[todo.length - 1]}xx)?`,
+      `Car parked, not plugged in, switched on. ${todo.length * 256} read-only questions to this one unit, about ${todo.length} minute(s). Fault codes are compared before and after every block; a new one ends the run.`,
       'Scan'
     );
     if (!ok) return;
     stop.current = false;
     await run('block', async () => {
-      await scanBlock(next, (d, h) => setProgress({ done: d, hits: h }), () => stop.current);
+      for (const b of todo) {
+        setCurrent(b);
+        setProgress({ done: 0, hits: 0 });
+        const r = await scanBlock(b, (d, h) => setProgress({ done: d, hits: h }), () => stop.current);
+        reload();
+        if (r.stopped) break;
+        if (!r.checked && todo.length > 1) {
+          throw new Error('This unit does not let its fault codes be read, so the run ended after one block. Go on one block at a time.');
+        }
+      }
     });
   };
 
@@ -264,7 +276,10 @@ export default function CarScanScreen() {
           <Label>4 · Fault codes</Label>
           <Text style={styles.help}>Stored in the battery unit. Other units of the car are not asked.</Text>
           <Btn text={busy === 'codes' ? 'Reading…' : 'Read'} off={off} onPress={() => run('codes', async () => setFaults(await readCodes()))} />
-          {faults && codes.length === 0 && <Text style={[styles.result, { color: C.green }]}>No fault codes.</Text>}
+          {faults && !faults.checked && (
+            <Text style={[styles.result, { color: C.amber }]}>This unit does not let its fault codes be read.</Text>
+          )}
+          {faults?.checked && codes.length === 0 && <Text style={[styles.result, { color: C.green }]}>No fault codes.</Text>}
           {codes.map((c) => (
             <View key={c} style={styles.row}>
               <Text style={[styles.rowName, { color: C.amber, fontFamily: F.semibold }]}>{c}</Text>
@@ -280,8 +295,8 @@ export default function CarScanScreen() {
         <Card>
           <Label>5 · More values{unit ? ` from unit ${unit}` : ' from the battery unit'}</Label>
           <Text style={styles.help}>
-            One block of 256 read-only questions at a time, about a minute each. A new fault code stops the scan. After a
-            few blocks, plug the car in once and check that it charges.
+            Blocks of 256 read-only questions, about a minute each, one block or six in a row. A new fault code stops
+            the scan. After each run, plug the car in once and check that it charges.
           </Text>
           <Text style={styles.result}>
             {done.length} of {BLOCKS.length} blocks done · {hits.length} values found
@@ -289,12 +304,17 @@ export default function CarScanScreen() {
           {busy === 'block' ? (
             <>
               <Text style={styles.result}>
-                Block {next}xx: {progress?.done ?? 0} of 256 · {progress?.hits ?? 0} found
+                Block {current ?? next}xx: {progress?.done ?? 0} of 256 · {progress?.hits ?? 0} found
               </Text>
               <Btn text="Stop" tone="amber" onPress={() => (stop.current = true)} />
             </>
           ) : (
-            next && <Btn text={`Scan block ${next}xx`} off={off} onPress={doBlock} />
+            next && (
+              <>
+                <Btn text={`Scan block ${next}xx`} off={off} onPress={() => doBlocks(1)} />
+                <Btn text="Scan the next 6 blocks" off={off} onPress={() => doBlocks(6)} />
+              </>
+            )
           )}
           {hits.slice(-12).map((h) => (
             <View key={h.id} style={styles.row}>

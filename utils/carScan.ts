@@ -11,8 +11,9 @@ import { getObd, obdExclusive, type ObdRaw } from './obd';
  * the car unable to start charging until its fault codes were cleared. So:
  *
  * - READ ONLY. Every request to the car goes through `ask`, which lets through
- *   only: standard OBD values (service 01), standard fault code reads (03, 07,
- *   0A) and "read data by identifier" (22). Nothing that writes, resets, opens
+ *   only: standard OBD values (service 01), fault code reads (03, 07, 0A, and
+ *   19 02 for units that keep their codes the workshop way) and "read data by
+ *   identifier" (22). Nothing that writes, resets, opens
  *   a diagnostic session, unlocks, runs a test or controls an output can be
  *   sent from here. Clearing fault codes (04) has its own function and is only
  *   called after the user confirmed it.
@@ -47,7 +48,8 @@ export function clearScanLog() {
 
 // ---- what may be sent ----
 
-const READ_ONLY = [/^01[0-9A-F]{2}$/, /^03$/, /^07$/, /^0A$/, /^22[0-9A-F]{4}$/];
+// 1902xx = "report fault codes by status": a read, answered without opening a diagnostic session
+const READ_ONLY = [/^01[0-9A-F]{2}$/, /^03$/, /^07$/, /^0A$/, /^1902[0-9A-F]{2}$/, /^22[0-9A-F]{4}$/];
 // ATSH picks who is asked: all units that follow the OBD standard (7DF), or one of them (7E0–7E7)
 const ADAPTER_ONLY = [/^ATRV$/, /^ATDPN$/, /^ATH[01]$/, /^ATCAF[01]$/, /^ATSH(7DF|7E[0-7])$/];
 /** The adapter reports a problem on the car's network: stop at once. */
@@ -286,6 +288,8 @@ export interface FaultCodes {
   stored: string[];
   pending: string[];
   permanent: string[];
+  /** false when the unit would not say: "no codes" then means nothing */
+  checked: boolean;
 }
 
 /** Two bytes → "P0A1F". */
@@ -307,14 +311,42 @@ function parseCodes(data: string | null, reply: string): string[] {
   return out;
 }
 
+/** Units that refuse the standard fault code questions and are asked the workshop way instead. */
+const workshopWay = new Set<string>();
+
 async function codes(raw: ObdRaw): Promise<FaultCodes> {
   needUnit(raw);
-  const stored = parseCodes(payload(await ask(raw, '03')), '43');
-  await sleep(80);
-  const pending = parseCodes(payload(await ask(raw, '07')), '47');
-  await sleep(80);
-  const permanent = parseCodes(payload(await ask(raw, '0A')), '4A');
-  return { stored, pending, permanent };
+  const unit = (await getScanUnit()) ?? raw.unit ?? '';
+  if (!workshopWay.has(unit)) {
+    const first = payload(await ask(raw, '03'));
+    if (first && first.startsWith('7F03')) {
+      workshopWay.add(unit);
+    } else {
+      const stored = parseCodes(first, '43');
+      await sleep(80);
+      const pending = parseCodes(payload(await ask(raw, '07')), '47');
+      await sleep(80);
+      const permanent = parseCodes(payload(await ask(raw, '0A')), '4A');
+      return { stored, pending, permanent, checked: first != null };
+    }
+    await sleep(80);
+  }
+  // codes that failed now (01), are not confirmed yet (04) or are confirmed (08)
+  const data = payload(await ask(raw, '19020D', 6000));
+  if (!data || !data.startsWith('5902')) {
+    note('this unit does not let its fault codes be read');
+    return { stored: [], pending: [], permanent: [], checked: false };
+  }
+  const stored: string[] = [];
+  const pending: string[] = [];
+  // after "59 02 <mask>": three bytes of code and one of status, repeated
+  const b = bytes(data.slice(6));
+  for (let i = 0; i + 3 < b.length; i += 4) {
+    if (!(b[i + 3] & 0x0d)) continue;
+    const name = `${codeName(b[i], b[i + 1])}-${hex2(b[i + 2])}`;
+    (b[i + 3] & 0x08 ? stored : pending).push(name);
+  }
+  return { stored, pending, permanent: [], checked: true };
 }
 
 export async function readCodes(): Promise<FaultCodes> {
@@ -462,6 +494,8 @@ export interface BlockResult {
   hits: Hit[];
   /** the user stopped it before the end */
   stopped: boolean;
+  /** the fault codes could be compared before and after */
+  checked: boolean;
 }
 
 /** The car's serial number is nobody's business: kept out of the log and the results. */
@@ -480,7 +514,8 @@ export async function scanBlock(
   if (!/^[0-9A-F]{2}$/.test(block)) throw new ScanStop('Unknown block.');
   return session(`Block ${block}xx`, async (raw) => {
     await aim(raw);
-    const before = allCodes(await codes(raw));
+    const first = await codes(raw);
+    const before = allCodes(first);
     const found: Hit[] = [];
     let quiet = 0;
     let refused = 0;
@@ -519,7 +554,9 @@ export async function scanBlock(
       await sleep(70);
     }
     await sleep(300);
-    const after = allCodes(await codes(raw));
+    const last = await codes(raw);
+    const after = allCodes(last);
+    const checked = first.checked && last.checked;
     const fresh = after.filter((c) => !before.includes(c));
 
     const saved = await scanProgress();
@@ -529,13 +566,13 @@ export async function scanBlock(
     if (!stopped && !fresh.length) {
       await kv.setItem(k.done, JSON.stringify([...new Set([...saved.done, block])]));
     }
-    note(`block ${block}: ${found.length} value(s)${stopped ? ', stopped by the user' : ''}`);
+    note(`block ${block}: ${found.length} value(s)${stopped ? ', stopped by the user' : ''}${checked ? '' : ', fault codes NOT checked'}`);
     if (fresh.length) {
       throw new ScanStop(
         `New fault code after this block: ${fresh.join(', ')}. The scan was stopped. Clear the codes and check that the car charges before going on.`
       );
     }
-    return { block, hits: found, stopped };
+    return { block, hits: found, stopped, checked };
   });
 }
 
