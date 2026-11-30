@@ -49,6 +49,8 @@ let fails = 0;
 let idleTicks = 0;
 let writeFails = 0;
 let retrying = false;
+/** request address of the control unit that reports the battery, once known */
+let unitHeader: string | null = null;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -140,6 +142,7 @@ async function open(next: ObdLink, again = false) {
   }
   // from here on, talk only to the unit that reports the battery
   const unit = socUnit(first);
+  unitHeader = unit;
   if (unit) await cmd(`ATSH${unit}`);
   await cmd('ATH0');
   // reconnecting to a car that answered before: one silent try is not a verdict
@@ -235,6 +238,63 @@ async function poll() {
     busy = false;
     if (dead) dropLink();
     else if (wanted && state.status === 'connected') schedule();
+  }
+}
+
+/**
+ * The adapter, handed to the car data scan (utils/carScan.ts) for a moment.
+ * The battery polling waits meanwhile, and the adapter is put back the way
+ * the polling expects it afterwards. What may be sent is decided in carScan.
+ */
+export interface ObdRaw {
+  /** one command or request; the answer with all white space as single spaces */
+  send(c: string, timeoutMs?: number): Promise<string>;
+  /** listen to what the car sends by itself, without sending anything to it */
+  listen(ms: number): Promise<string>;
+  /** the control unit all requests go to, or null when the car did not name one */
+  unit: string | null;
+}
+
+export async function obdExclusive<T>(fn: (raw: ObdRaw) => Promise<T>): Promise<T> {
+  if (state.status !== 'connected' || !link) throw new Error('Connect the OBD adapter first.');
+  for (let i = 0; busy && i < 400; i++) await sleep(15);
+  if (busy) throw new Error('The adapter is busy. Try again.');
+  busy = true;
+  if (pollTimer) clearTimeout(pollTimer);
+  try {
+    return await fn({
+      send: cmd,
+      unit: unitHeader,
+      async listen(ms) {
+        if (!link) throw new Error('not connected');
+        buffer = '';
+        await link.write('ATMA\r');
+        await sleep(ms);
+        // A single character ends the listening. A space, because the adapter
+        // ignores spaces: should it have stopped by itself already, the space
+        // cannot spoil the next command. (A bare return would repeat ATMA.)
+        if (!buffer.includes('>')) {
+          await link.write(' ');
+          const start = Date.now();
+          while (!buffer.includes('>') && Date.now() - start < 3000) await sleep(15);
+        }
+        // one harmless command so nothing is left half-typed in the adapter
+        const heard = buffer;
+        await cmd('ATE0');
+        buffer = heard;
+        return buffer;
+      },
+    });
+  } finally {
+    try {
+      if (link) {
+        await cmd('ATCAF1');
+        await cmd('ATH0');
+        if (unitHeader) await cmd(`ATSH${unitHeader}`);
+      }
+    } catch {}
+    busy = false;
+    if (wanted && state.status === 'connected') schedule();
   }
 }
 

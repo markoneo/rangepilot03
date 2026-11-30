@@ -130,7 +130,14 @@ export default function SettingsScreen() {
           ) : (
             <View style={styles.back} />
           )}
-          <Text style={styles.title}>{isFirstRun ? 'Your car' : 'Settings'}</Text>
+          {/* holding the title opens the car data scan, a test tool not meant for every user */}
+          <Text
+            style={styles.title}
+            onLongPress={isFirstRun ? undefined : () => router.push('/car-scan')}
+            suppressHighlighting
+          >
+            {isFirstRun ? 'Your car' : 'Settings'}
+          </Text>
           <View style={styles.back} />
         </View>
         {isFirstRun && (
