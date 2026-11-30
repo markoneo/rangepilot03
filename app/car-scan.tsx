@@ -6,6 +6,8 @@ import { ArrowLeft } from 'lucide-react-native';
 import { C, F } from '@/constants/theme';
 import { Card, Label } from '@/components/ui';
 import { useObd } from '@/hooks/useObd';
+import { ObdPicker } from '@/components/ObdPicker';
+import { connectObd, disconnectObd, obdOwnPicker } from '@/utils/obd';
 import {
   BLOCKS,
   allCodes,
@@ -75,7 +77,8 @@ function voltageVerdict(v: number): { text: string; color: string } {
 export default function CarScanScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { obd } = useObd();
+  const { obd, enabled, supported } = useObd();
+  const [picker, setPicker] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [volts, setVolts] = useState<number | null | undefined>(undefined);
@@ -145,6 +148,13 @@ export default function CarScanScreen() {
     reload();
   };
 
+  /** Same as the OBD button of the drive screen: the adapter used before, or a choice of adapters. */
+  const connect = () => {
+    if (enabled || !obdOwnPicker) connectObd();
+    else setPicker(true);
+  };
+  const linked = obd.status === 'connected' || obd.status === 'connecting' || obd.status === 'lost';
+
   const codes = faults ? allCodes(faults) : [];
   const off = !!busy || !!blocked;
 
@@ -172,6 +182,14 @@ export default function CarScanScreen() {
           <Text style={[styles.status, { color: blocked ? C.amber : C.green }]}>
             {blocked ?? `Ready. Adapter: ${obd.name ?? 'connected'}`}
           </Text>
+          {!supported ? (
+            <Text style={styles.error}>This browser cannot use Bluetooth. Use Chrome on an Android phone, or the app.</Text>
+          ) : linked ? (
+            <Btn text={obd.status === 'connected' ? 'Disconnect adapter' : 'Connecting… (tap to cancel)'} off={!!busy} onPress={disconnectObd} />
+          ) : (
+            <Btn text="Connect adapter" off={!!busy} onPress={connect} />
+          )}
+          {obd.error && !linked && <Text style={styles.error}>{obd.error}</Text>}
           {error && <Text style={styles.error}>{error}</Text>}
         </Card>
 
@@ -274,6 +292,7 @@ export default function CarScanScreen() {
           <Btn text="Share the report" off={!!busy} onPress={() => run('share', async () => share(await scanReport()))} />
         </Card>
       </ScrollView>
+      <ObdPicker visible={picker} onClose={() => setPicker(false)} />
     </View>
   );
 }
