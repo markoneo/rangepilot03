@@ -48,7 +48,8 @@ export function clearScanLog() {
 // ---- what may be sent ----
 
 const READ_ONLY = [/^01[0-9A-F]{2}$/, /^03$/, /^07$/, /^0A$/, /^22[0-9A-F]{4}$/];
-const ADAPTER_ONLY = [/^ATRV$/, /^ATDPN$/, /^ATH[01]$/, /^ATCAF[01]$/];
+// ATSH picks who is asked: all units that follow the OBD standard (7DF), or one of them (7E0–7E7)
+const ADAPTER_ONLY = [/^ATRV$/, /^ATDPN$/, /^ATH[01]$/, /^ATCAF[01]$/, /^ATSH(7DF|7E[0-7])$/];
 /** The adapter reports a problem on the car's network: stop at once. */
 const TROUBLE = /CAN ERROR|BUS ERROR|BUS BUSY|BUS INIT|FB ERROR|LV RESET|UNABLE TO CONNECT|ACT ALERT/;
 
@@ -103,6 +104,36 @@ function needUnit(raw: ObdRaw): void {
   if (!raw.unit) {
     throw new ScanStop('The car did not name the unit that reports the battery, so nothing is asked.');
   }
+}
+
+// ---- which unit is asked ----
+
+const UNIT_KEY = 'ev_scan_unit';
+/** A unit found with findUnits and chosen by the user, or null: the unit that reports the battery %. */
+let target: string | null = null;
+let targetLoaded = false;
+
+export async function getScanUnit(): Promise<string | null> {
+  if (!targetLoaded) {
+    const v = await kv.getItem(UNIT_KEY);
+    target = v && /^7E[0-7]$/.test(v) ? v : null;
+    targetLoaded = true;
+  }
+  return target;
+}
+
+export async function setScanUnit(address: string | null) {
+  if (address && !/^7E[0-7]$/.test(address)) throw new ScanStop('Unknown unit.');
+  target = address;
+  targetLoaded = true;
+  await kv.setItem(UNIT_KEY, address ?? '');
+}
+
+/** Point the adapter at the chosen unit. The adapter is pointed back when the step ends (see obdExclusive). */
+async function aim(raw: ObdRaw): Promise<void> {
+  needUnit(raw);
+  const unit = await getScanUnit();
+  if (unit && unit !== raw.unit) await adapter(raw, `ATSH${unit}`);
 }
 
 async function session<T>(title: string, fn: (raw: ObdRaw) => Promise<T>): Promise<T> {
@@ -213,7 +244,7 @@ const bytes = (hex: string) => (hex.match(/../g) ?? []).map((h) => parseInt(h, 1
 /** Which standard values the unit offers, and each of them read once. */
 export async function standardValues(onProgress?: (done: number, of: number) => void): Promise<StdValue[]> {
   return session('Standard values', async (raw) => {
-    needUnit(raw);
+    await aim(raw);
     const offered: number[] = [];
     // each "what do you support" answer covers the next 32 values; the last bit says whether there is more
     for (let base = 0; base <= 0xc0; base += 0x20) {
@@ -287,7 +318,10 @@ async function codes(raw: ObdRaw): Promise<FaultCodes> {
 }
 
 export async function readCodes(): Promise<FaultCodes> {
-  return session('Fault codes', codes);
+  return session('Fault codes', async (raw) => {
+    await aim(raw);
+    return codes(raw);
+  });
 }
 
 export function allCodes(c: FaultCodes): string[] {
@@ -311,10 +345,69 @@ export function codeArea(code: string): string {
  */
 export async function clearCodes(): Promise<FaultCodes> {
   return session('Clear fault codes (confirmed by the user)', async (raw) => {
-    needUnit(raw);
+    await aim(raw);
     await transmit(raw, '04', 6000);
     await sleep(1500);
     return codes(raw);
+  });
+}
+
+// ---- which units of the car answer ----
+
+export interface UnitInfo {
+  /** request address, e.g. 7E4 */
+  address: string;
+  /** what the unit calls itself, when it says */
+  name: string | null;
+  /** battery % as this unit reports it, when it does */
+  battery: number | null;
+  /** the unit the app already reads the battery % from */
+  current: boolean;
+}
+
+/**
+ * Finds the units that follow the OBD standard. One standard question
+ * ("which values do you support") goes to all of them at once: the same thing
+ * every OBD app, this one included, sends when it connects. Each unit that
+ * answers is then asked, alone, for its name and for the battery %.
+ * No other address is tried: a unit that does not answer the standard
+ * question is left alone.
+ */
+export async function findUnits(): Promise<UnitInfo[]> {
+  return session('Which units answer', async (raw) => {
+    needUnit(raw);
+    await adapter(raw, 'ATH1');
+    await adapter(raw, 'ATSH7DF');
+    const answer = await ask(raw, '0100', 8000);
+    // with the sender shown, every answer starts with its address: 7E8 … 7EF
+    const senders = new Set<string>();
+    for (const t of answer.split(/\s+/)) {
+      const m = t.match(/^(7E[89A-F])[0-9A-F]{4,}$/);
+      if (m) senders.add(m[1]);
+    }
+    await adapter(raw, 'ATH0');
+    const out: UnitInfo[] = [];
+    for (const sender of [...senders].sort()) {
+      const address = (parseInt(sender, 16) - 8).toString(16).toUpperCase();
+      await adapter(raw, `ATSH${address}`);
+      await sleep(80);
+      const id = payload(await ask(raw, '22F197'));
+      let name: string | null = null;
+      if (id && id.startsWith('62F197')) {
+        name = bytes(id.slice(6))
+          .filter((b) => b >= 32 && b < 127)
+          .map((b) => String.fromCharCode(b))
+          .join('')
+          .trim();
+      }
+      await sleep(80);
+      const soc = payload(await ask(raw, '015B'));
+      const battery = soc && soc.startsWith('415B') ? Math.round((parseInt(soc.slice(4, 6), 16) * 1000) / 255) / 10 : null;
+      out.push({ address, name: name || null, battery, current: address === raw.unit });
+      note(`unit ${address}: ${name || 'no name'}${battery != null ? `, battery ${battery} %` : ''}`);
+    }
+    if (!out.length) note('no unit answered the standard question');
+    return out;
   });
 }
 
@@ -341,19 +434,27 @@ export const BLOCKS: string[] = [
   ...Array.from({ length: 256 }, (_, i) => hex2(i)).filter((b) => !FIRST.includes(b)),
 ];
 
+/** Each unit keeps its own list of finished blocks and found values. */
+async function keys(): Promise<{ done: string; hits: string }> {
+  const unit = await getScanUnit();
+  return unit ? { done: `${DONE_KEY}_${unit}`, hits: `${HITS_KEY}_${unit}` } : { done: DONE_KEY, hits: HITS_KEY };
+}
+
 export async function scanProgress(): Promise<{ done: string[]; hits: Hit[] }> {
   let done: string[] = [];
   let hits: Hit[] = [];
   try {
-    done = JSON.parse((await kv.getItem(DONE_KEY)) ?? '[]');
-    hits = JSON.parse((await kv.getItem(HITS_KEY)) ?? '[]');
+    const k = await keys();
+    done = JSON.parse((await kv.getItem(k.done)) ?? '[]');
+    hits = JSON.parse((await kv.getItem(k.hits)) ?? '[]');
   } catch {}
   return { done, hits };
 }
 
 export async function resetScanProgress() {
-  await kv.setItem(DONE_KEY, '[]');
-  await kv.setItem(HITS_KEY, '[]');
+  const k = await keys();
+  await kv.setItem(k.done, '[]');
+  await kv.setItem(k.hits, '[]');
 }
 
 export interface BlockResult {
@@ -378,7 +479,7 @@ export async function scanBlock(
 ): Promise<BlockResult> {
   if (!/^[0-9A-F]{2}$/.test(block)) throw new ScanStop('Unknown block.');
   return session(`Block ${block}xx`, async (raw) => {
-    needUnit(raw);
+    await aim(raw);
     const before = allCodes(await codes(raw));
     const found: Hit[] = [];
     let quiet = 0;
@@ -423,9 +524,10 @@ export async function scanBlock(
 
     const saved = await scanProgress();
     const hits = [...saved.hits.filter((h) => !h.id.startsWith(block)), ...found];
-    await kv.setItem(HITS_KEY, JSON.stringify(hits));
+    const k = await keys();
+    await kv.setItem(k.hits, JSON.stringify(hits));
     if (!stopped && !fresh.length) {
-      await kv.setItem(DONE_KEY, JSON.stringify([...new Set([...saved.done, block])]));
+      await kv.setItem(k.done, JSON.stringify([...new Set([...saved.done, block])]));
     }
     note(`block ${block}: ${found.length} value(s)${stopped ? ', stopped by the user' : ''}`);
     if (fresh.length) {
@@ -440,9 +542,11 @@ export async function scanBlock(
 /** Everything found so far, as text to send on. */
 export async function scanReport(): Promise<string> {
   const { done, hits } = await scanProgress();
+  const unit = await getScanUnit();
   const lines = [
     'Range Pilot car data scan',
     new Date().toISOString(),
+    `Unit: ${unit ?? 'the one that reports the battery %'}`,
     `Blocks finished: ${done.join(' ') || 'none'}`,
     '',
     'Values found (identifier: bytes):',

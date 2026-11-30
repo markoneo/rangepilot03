@@ -13,6 +13,8 @@ import {
   allCodes,
   clearCodes,
   codeArea,
+  findUnits,
+  getScanUnit,
   listenOnly,
   readCodes,
   readVoltage,
@@ -21,11 +23,13 @@ import {
   scanBlocked,
   scanProgress,
   scanReport,
+  setScanUnit,
   standardValues,
   type FaultCodes,
   type Heard,
   type Hit,
   type StdValue,
+  type UnitInfo,
 } from '@/utils/carScan';
 
 /**
@@ -89,8 +93,11 @@ export default function CarScanScreen() {
   const [hits, setHits] = useState<Hit[]>([]);
   const [progress, setProgress] = useState<{ done: number; hits: number } | null>(null);
   const stop = useRef(false);
+  const [units, setUnits] = useState<UnitInfo[] | null>(null);
+  const [unit, setUnit] = useState<string | null>(null);
 
   const reload = useCallback(() => {
+    getScanUnit().then(setUnit);
     scanProgress().then((p) => {
       setDone(p.done);
       setHits(p.hits);
@@ -129,6 +136,24 @@ export default function CarScanScreen() {
     await run('block', async () => {
       await scanBlock(next, (d, h) => setProgress({ done: d, hits: h }), () => stop.current);
     });
+  };
+
+  const doFind = async () => {
+    const ok = await confirm(
+      'Find the units?',
+      'One standard question goes to all units that follow the OBD standard, the same one every OBD app sends when it connects. Each unit that answers is then asked for its name and the battery %. Nothing else is tried.',
+      'Ask'
+    );
+    if (!ok) return;
+    await run('find', async () => setUnits(await findUnits()));
+  };
+
+  /** Steps 3 to 5 then ask this unit; the results shown belong to the unit asked before. */
+  const choose = async (address: string | null) => {
+    await setScanUnit(address);
+    setValues(null);
+    setFaults(null);
+    reload();
   };
 
   const doClear = async () => {
@@ -253,7 +278,7 @@ export default function CarScanScreen() {
         </Card>
 
         <Card>
-          <Label>5 · More values from the battery unit</Label>
+          <Label>5 · More values{unit ? ` from unit ${unit}` : ' from the battery unit'}</Label>
           <Text style={styles.help}>
             One block of 256 read-only questions at a time, about a minute each. A new fault code stops the scan. After a
             few blocks, plug the car in once and check that it charges.
@@ -284,6 +309,34 @@ export default function CarScanScreen() {
               Start over
             </Text>
           )}
+        </Card>
+
+        <Card>
+          <Label>6 · Find the battery unit</Label>
+          <Text style={styles.help}>
+            The unit that gives the battery % may only pass it on. This asks which units of the car follow the OBD
+            standard, so the battery unit itself can be asked in steps 3 to 5.
+          </Text>
+          <Text style={styles.result}>Asking now: {unit ? `unit ${unit}` : 'the unit that reports the battery %'}</Text>
+          <Btn text={busy === 'find' ? 'Asking…' : 'Ask which units answer'} off={off} onPress={doFind} />
+          {units && units.length === 0 && <Text style={styles.result}>No unit answered.</Text>}
+          {units?.map((u) => {
+            const chosen = unit ? unit === u.address : u.current;
+            return (
+              <View key={u.address} style={styles.row}>
+                <Text style={[styles.rowName, { fontFamily: F.semibold, color: C.text }]}>
+                  {u.address} · {u.name ?? 'no name'}
+                  {u.battery != null ? ` · ${u.battery}%` : ''}
+                </Text>
+                <Text
+                  style={[styles.rowValue, { color: chosen ? C.green : C.textDim, textDecorationLine: chosen ? 'none' : 'underline' }]}
+                  onPress={chosen || busy ? undefined : () => choose(u.current ? null : u.address)}
+                >
+                  {chosen ? 'being asked' : 'ask this one'}
+                </Text>
+              </View>
+            );
+          })}
         </Card>
 
         <Card>
