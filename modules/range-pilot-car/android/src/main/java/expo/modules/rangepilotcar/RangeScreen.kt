@@ -71,7 +71,27 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
       "|" + (s.dest?.place?.name ?: "") + "|" + Math.round(s.dest?.arrivalPct ?: 0.0) + "|" + (s.dest?.status ?: "") +
       "|" + Math.round(s.dest?.remainingKm ?: 0.0) +
       "|" + CarStore.pendingDestination(carContext).length +
-      "|" + s.speedBand + "|" + s.charging + "|" + obdShown(s)
+      "|" + s.speedBand + "|" + s.charging + "|" + obdShown(s) + "|" + s.picSize
+  }
+
+  /**
+   * Side of the picture in dp. The car shows it at its own size beside the
+   * rows, so it is fitted to the screen: just under half the width, and the
+   * height left between the header and the buttons. A size picked in Settings
+   * wins. Also notes what the car reported, for the Settings screen.
+   */
+  private fun pictureSize(setting: Int): IntArray {
+    val m = carContext.resources.displayMetrics
+    val dpi = if (m.densityDpi > 0) m.densityDpi else 160
+    val w = m.widthPixels * 160f / dpi
+    val h = m.heightPixels * 160f / dpi
+    val fitted = Math.round(Math.min(w * 0.45f, h - 230f))
+    val dp = if (setting > 0) setting else Math.max(480, Math.min(1200, fitted))
+    CarStore.setCarDisplay(
+      carContext,
+      String.format(Locale.US, "%d x %d dp, %d dpi, picture %d dp", Math.round(w), Math.round(h), dpi, dp)
+    )
+    return intArrayOf(dp, dpi)
   }
 
   @Suppress("DEPRECATION")
@@ -104,17 +124,19 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
       val icon = if (carContext.carAppApiLevel >= 4) {
         dash(
           range, battery, state.usable, state.consumption, per10, reserve, state.speedBand, state.charging,
-          if (to != null && showTo) to.arrivalPct else null, to?.status ?: "ok"
+          if (to != null && showTo) to.arrivalPct else null, to?.status ?: "ok", pictureSize(state.picSize)
         )
       } else {
         null
       }
       if (icon != null) {
         pane.setImage(icon)
+        // the car wants at least one row: the destination, or how to add one
         if (to != null && showTo) {
           pane.addRow(row(to.place.name, distance(to.remainingKm) + " · " + duration(to.minutes)))
+        } else {
+          pane.addRow(row("No destination", "Add one with “Can I make it?”"))
         }
-        pane.addRow(row("Battery reading", reading))
       } else {
         pane.addRow(row("Range", String.format(Locale.US, "%d km · %d%%", range, battery)))
         pane.addRow(
@@ -231,14 +253,15 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
   /** The picture; drawn again only when what it shows has changed. */
   private fun dash(
     range: Long, battery: Long, usable: Double, consumption: Double, per10: Long, reserve: Int,
-    speedBand: Int, charging: Boolean, arrivalPct: Double?, arrivalStatus: String
+    speedBand: Int, charging: Boolean, arrivalPct: Double?, arrivalStatus: String, size: IntArray
   ): CarIcon? {
     val k = range.toString() + "|" + battery + "|" + RingImage.ringColor(usable) + "|" +
       String.format(Locale.US, "%.1f", consumption) + "|" + per10 + "|" + reserve + "|" + speedBand + "|" + charging +
-      "|" + (if (arrivalPct != null) Math.round(arrivalPct).toString() + arrivalStatus else "-")
+      "|" + (if (arrivalPct != null) Math.round(arrivalPct).toString() + arrivalStatus else "-") +
+      "|" + size[0] + "|" + size[1]
     if (k == imageKey && image != null) return image
     return try {
-      val bmp = DashImage.draw(range, battery, usable, consumption, per10, reserve, speedBand, charging, arrivalPct, arrivalStatus)
+      val bmp = DashImage.draw(range, battery, usable, consumption, per10, reserve, speedBand, charging, arrivalPct, arrivalStatus, size[0], size[1])
       val icon = CarIcon.Builder(IconCompat.createWithBitmap(bmp)).build()
       image = icon
       imageKey = k

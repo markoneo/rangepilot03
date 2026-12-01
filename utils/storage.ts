@@ -68,6 +68,8 @@ export interface UserPrefs {
   defaultReserve: number;
   /** Android: show the range in a floating bubble over other apps while driving */
   rangeBubble?: boolean;
+  /** Android Auto: side of the car picture in dp; 0 or missing = fitted to the car screen */
+  carPicSize?: number;
 }
 
 export const DEFAULT_PREFS: UserPrefs = {

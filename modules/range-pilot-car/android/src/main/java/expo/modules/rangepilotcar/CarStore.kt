@@ -44,7 +44,9 @@ class CarState(
   /** "off" | "connecting" | "connected" | "lost" | "unsupported-car" */
   val obdStatus: String,
   /** an adapter has been connected before, so it can be switched on from the car */
-  val obdSetUp: Boolean
+  val obdSetUp: Boolean,
+  /** side of the car picture in dp as chosen in Settings; 0 = fitted to the car screen */
+  val picSize: Int
 )
 
 object CarStore {
@@ -54,6 +56,19 @@ object CarStore {
   private const val KEY_DEST = "pending_destination"
   private const val KEY_OBD = "pending_obd"
   private const val OBD_WAIT_MS = 60_000L
+  private const val KEY_DISPLAY = "car_display"
+
+  /** The car screen as last seen ("1707 x 960 dp, 160 dpi, picture 730 dp"), for the Settings screen. */
+  fun carDisplay(context: Context): String {
+    return context.applicationContext
+      .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      .getString(KEY_DISPLAY, "") ?: ""
+  }
+
+  fun setCarDisplay(context: Context, value: String) {
+    val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    if (prefs.getString(KEY_DISPLAY, "") != value) prefs.edit().putString(KEY_DISPLAY, value).apply()
+  }
 
   fun write(context: Context, json: String) {
     context.applicationContext
@@ -140,7 +155,8 @@ object CarStore {
         speedBand = Math.max(0, Math.min(3, o.optInt("speedBand", 0))),
         charging = o.optBoolean("charging", false),
         obdStatus = o.optString("obdStatus", if (o.optBoolean("obd", false)) "connected" else "off"),
-        obdSetUp = o.optBoolean("obdSetUp", false)
+        obdSetUp = o.optBoolean("obdSetUp", false),
+        picSize = Math.max(0, Math.min(1600, o.optInt("picSize", 0)))
       )
     } catch (e: Exception) {
       null

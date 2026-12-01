@@ -111,6 +111,7 @@ async function sync(force = false) {
       charging: obd.charging,
       obdStatus: obd.status,
       obdSetUp: await obdEnabled().catch(() => false),
+      picSize: (await loadPrefs().catch(() => null))?.carPicSize || 0,
       ts: now,
       ocmKey: process.env.EXPO_PUBLIC_OCM_KEY || '',
       googleKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY || '',
@@ -203,6 +204,7 @@ async function sync(force = false) {
       state.charging,
       state.obdStatus,
       state.obdSetUp,
+      state.picSize,
     ].join('|');
     if (key === lastKey) return;
     lastKey = key;
@@ -212,6 +214,11 @@ async function sync(force = false) {
   } finally {
     busy = false;
   }
+}
+
+/** Hand the latest state to the car screen right away (after a setting that it shows was changed). */
+export function refreshCarScreen() {
+  if (Platform.OS === 'android' && carScreenAvailable) sync(true);
 }
 
 /**

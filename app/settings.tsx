@@ -15,7 +15,8 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Download, Upload, ShieldCheck } from 'lucide-react-native';
 import { exportBackup, pickBackup, restoreBackup, backupTripCount } from '@/utils/backup';
-import { bubbleAllowed, bubbleAvailable, openBubblePermission } from '@/modules/range-pilot-car';
+import { bubbleAllowed, bubbleAvailable, carDisplay, carScreenAvailable, openBubblePermission } from '@/modules/range-pilot-car';
+import { refreshCarScreen } from '@/utils/carScreen';
 import {
   saveCarSettings,
   loadCarSettings,
@@ -35,6 +36,7 @@ export default function SettingsScreen() {
 
   const [carName, setCarName] = useState('');
   const [bubble, setBubble] = useState(false);
+  const [picSize, setPicSize] = useState(0);
   const [capacity, setCapacity] = useState('');
   const [price, setPrice] = useState('');
   const [currency, setCurrency] = useState(DEFAULT_PREFS.currency);
@@ -94,6 +96,7 @@ export default function SettingsScreen() {
       setCurrency(p.currency);
       setReserve(p.defaultReserve);
       setBubble(!!p.rangeBubble);
+      setPicSize(p.carPicSize || 0);
       setLoading(false);
     })();
   }, []);
@@ -107,7 +110,7 @@ export default function SettingsScreen() {
     if (pr != null && (isNaN(pr) || pr < 0 || pr > 5)) return setError('Electricity price looks wrong (0–5 per kWh).');
     setSaving(true);
     await saveCarSettings({ carName: carName.trim(), batteryCapacity: cap });
-    await savePrefs({ ...(await loadPrefs()), electricityPrice: pr, currency, defaultReserve: reserve, rangeBubble: bubble });
+    await savePrefs({ ...(await loadPrefs()), electricityPrice: pr, currency, defaultReserve: reserve, rangeBubble: bubble, carPicSize: picSize });
     setSaving(false);
     if (router.canGoBack() && !isFirstRun) router.back();
     else router.replace('/');
@@ -199,6 +202,34 @@ export default function SettingsScreen() {
                 If Android asks, allow Range Pilot to display over other apps, then come back.
               </Text>
             )}
+          </Card>
+        )}
+
+        {!isFirstRun && Platform.OS === 'android' && carScreenAvailable && (
+          <Card>
+            <Label>Car screen (Android Auto)</Label>
+            <Text style={styles.help}>
+              Size of the range picture on the car screen. “Auto” fits it to your car; pick another size if it looks
+              too small or is cut off. The car screen follows within a few seconds.
+            </Text>
+            <Chips
+              options={[
+                { label: 'Auto', value: 0 },
+                { label: 'S', value: 480 },
+                { label: 'M', value: 720 },
+                { label: 'L', value: 960 },
+                { label: 'XL', value: 1200 },
+              ]}
+              value={picSize}
+              onChange={(v) => {
+                setPicSize(v);
+                loadPrefs()
+                  .then((p) => savePrefs({ ...p, carPicSize: v }))
+                  .then(refreshCarScreen)
+                  .catch(() => {});
+              }}
+            />
+            {!!carDisplay() && <Text style={styles.help}>Your car screen: {carDisplay()}</Text>}
           </Card>
         )}
 

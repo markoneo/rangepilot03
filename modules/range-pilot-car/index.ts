@@ -54,6 +54,8 @@ export interface CarState {
   obdStatus: string;
   /** an adapter has been connected before, so the car screen may switch it on */
   obdSetUp: boolean;
+  /** side of the car picture in dp; 0 = fitted to the car screen */
+  picSize: number;
 }
 
 /** A destination picked on the car screen (route already calculated there), or a request to clear it. */
@@ -77,6 +79,7 @@ const native =
     ? requireOptionalNativeModule<{ setState(json: string): void; takeReserve?(): number;
         takeDestination?(): string;
         takeObd?(): string;
+        carDisplay?(): string;
         bubbleAllowed?(): boolean;
         openBubblePermission?(): void;
         showBubble?(): void;
@@ -115,6 +118,15 @@ export function takeCarDestination(): CarDestination | null {
     return d as CarDestination;
   } catch {
     return null;
+  }
+}
+
+/** The car screen as last seen and the picture size used on it ("1707 x 960 dp, 160 dpi, picture 730 dp"), or "". */
+export function carDisplay(): string {
+  try {
+    return native?.carDisplay?.() ?? '';
+  } catch {
+    return '';
   }
 }
 

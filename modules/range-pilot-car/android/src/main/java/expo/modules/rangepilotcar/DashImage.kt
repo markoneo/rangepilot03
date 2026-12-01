@@ -15,17 +15,18 @@ import java.util.Locale
  * one gets per 10 % of battery — over a quiet landscape that fades out as the
  * car goes faster.
  *
- * Android Auto shows an app one square picture next to its own text rows, and
- * it shows it at the picture's own size (up to 480 x 480 dp). So this is drawn
- * 720 x 720 px and marked as 240 dpi: 480 dp, the largest a car will show.
- * (All measures below are on a 960 grid, scaled down when drawing.)
+ * Android Auto shows an app one square picture next to its own text rows, at
+ * the picture's own size in dp. 480 dp turned out small on a large car screen,
+ * so the size is chosen per car (see RangeScreen.pictureDp) and the picture is
+ * drawn at the car screen's density.
+ * (All measures below are on a 960 grid, scaled when drawing.)
  * Nothing moves in it; the car does not allow animation.
  */
 object DashImage {
   /** the grid everything is laid out on */
   private const val SIZE = 960
-  private const val PIXELS = 720
-  private const val DENSITY = 240
+  /** a picture larger than this is not sharper on any car screen, only heavier to hand over */
+  private const val MAX_PIXELS = 1440
 
   private const val BG = 0xFF111418.toInt()
   private const val TRACK = 0xFF2B3036.toInt()
@@ -79,12 +80,23 @@ object DashImage {
     speedBand: Int,
     charging: Boolean,
     arrivalPct: Double?,
-    arrivalStatus: String
+    arrivalStatus: String,
+    /** side of the picture on the car screen, in dp */
+    sizeDp: Int,
+    /** density of the car screen */
+    dpi: Int
   ): Bitmap {
-    val bmp = Bitmap.createBitmap(PIXELS, PIXELS, Bitmap.Config.ARGB_8888)
-    bmp.density = DENSITY
+    // sizeDp at the car's density; past MAX_PIXELS the density is lowered instead, the size on screen stays
+    var density = Math.max(120, Math.min(640, dpi))
+    var pixels = Math.round(sizeDp * density / 160f)
+    if (pixels > MAX_PIXELS) {
+      density = Math.max(120, Math.round(MAX_PIXELS * 160f / sizeDp))
+      pixels = Math.round(sizeDp * density / 160f)
+    }
+    val bmp = Bitmap.createBitmap(pixels, pixels, Bitmap.Config.ARGB_8888)
+    bmp.density = density
     val c = Canvas(bmp)
-    c.scale(PIXELS / SIZE.toFloat(), PIXELS / SIZE.toFloat())
+    c.scale(pixels / SIZE.toFloat(), pixels / SIZE.toFloat())
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
     val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     val normal = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)

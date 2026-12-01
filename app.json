@@ -2,7 +2,7 @@
   "expo": {
     "name": "Range Pilot",
     "slug": "rangepilot",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "rangepilot",
@@ -73,7 +73,8 @@
         }
       ],
       "expo-live-activity",
-      "./plugins/withMapboxNavIos"
+      "./plugins/withMapboxNavIos",
+      "./plugins/withAndroidMinify"
     ],
     "experiments": {
       "typedRoutes": true
