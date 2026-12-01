@@ -3,6 +3,7 @@ import * as Trip from './tripTracker';
 import { loadAppState, loadCarSettings, loadPrefs, savePrefs } from './storage';
 import { destinationRemainingKm, rangeFor } from './trackCore';
 import { estimateArrival, loadRecentPlaces, rememberPlace } from './maps';
+import { connectObd, disconnectObd, getObd, obdEnabled } from './obd';
 import {
   bubbleAllowed,
   carScreenAvailable,
@@ -10,6 +11,7 @@ import {
   setCarState,
   showBubble,
   takeCarDestination,
+  takeCarObd,
   takeCarReserve,
   type CarState,
 } from '../modules/range-pilot-car';
@@ -30,6 +32,21 @@ let lastSentAt = 0;
 let busy = false;
 let recents: CarState['recents'] = [];
 let recentsAt = 0;
+let speedBand = 0;
+
+/**
+ * Speed band for the background of the car picture. A band is only left once
+ * the speed is clearly past its edge, so the picture does not flip back and
+ * forth while driving right at 50, 90 or 130 km/h.
+ */
+const BAND_EDGES = [50, 90, 130];
+const BAND_SLACK = 4;
+function bandFor(kmh: number, current: number): number {
+  let band = current;
+  while (band < 3 && kmh >= BAND_EDGES[band] + BAND_SLACK) band++;
+  while (band > 0 && kmh < BAND_EDGES[band - 1] - BAND_SLACK) band--;
+  return band;
+}
 
 async function sync(force = false) {
   if (busy) return;
@@ -77,13 +94,23 @@ async function sync(force = false) {
         }
       }
     }
+    // OBD switched on or off on the car screen (only an adapter used before can be switched on from there)
+    const obdWant = takeCarObd();
+    if (obdWant === 'off') disconnectObd();
+    else if (obdWant === 'on' && (await obdEnabled())) connectObd().catch(() => {});
     if (now - recentsAt > 60000) {
       recents = (await loadRecentPlaces()).slice(0, 6);
       recentsAt = now;
     }
     snap = Trip.getSnapshot();
     trip = Trip.getTrip();
+    const obd = getObd();
+    speedBand = snap && trip ? bandFor(snap.speedKmh, speedBand) : 0;
     const shared = {
+      speedBand,
+      charging: obd.charging,
+      obdStatus: obd.status,
+      obdSetUp: await obdEnabled().catch(() => false),
       ts: now,
       ocmKey: process.env.EXPO_PUBLIC_OCM_KEY || '',
       googleKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY || '',
@@ -172,6 +199,10 @@ async function sync(force = false) {
       state.planConsumption.toFixed(1),
       state.recents.map((r) => r.name).join(','),
       state.dest ? `${state.dest.name}|${Math.round(state.dest.arrivalPct)}|${state.dest.status}|${Math.round(state.dest.remainingKm)}` : '',
+      state.speedBand,
+      state.charging,
+      state.obdStatus,
+      state.obdSetUp,
     ].join('|');
     if (key === lastKey) return;
     lastKey = key;
