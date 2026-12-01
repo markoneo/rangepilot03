@@ -295,7 +295,7 @@ export default function CarScanScreen() {
         <Card>
           <Label>5 · More values{unit ? ` from unit ${unit}` : ' from the battery unit'}</Label>
           <Text style={styles.help}>
-            Blocks of 256 read-only questions, about a minute each, one block or six in a row. A new fault code stops
+            Blocks of 256 read-only questions, about a minute each, one block or 24 in a row (about 15 minutes). A new fault code stops
             the scan. After each run, plug the car in once and check that it charges.
           </Text>
           <Text style={styles.result}>
@@ -312,7 +312,7 @@ export default function CarScanScreen() {
             next && (
               <>
                 <Btn text={`Scan block ${next}xx`} off={off} onPress={() => doBlocks(1)} />
-                <Btn text="Scan the next 6 blocks" off={off} onPress={() => doBlocks(6)} />
+                <Btn text="Scan the next 24 blocks" off={off} onPress={() => doBlocks(24)} />
               </>
             )
           )}
