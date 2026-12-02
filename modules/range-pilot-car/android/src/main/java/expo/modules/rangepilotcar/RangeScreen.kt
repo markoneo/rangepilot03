@@ -2,12 +2,16 @@ package expo.modules.rangepilotcar
 
 import android.os.Handler
 import android.os.Looper
+import android.text.SpannableString
+import android.text.Spanned
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.CarColor
 import androidx.car.app.model.CarIcon
+import androidx.car.app.model.ForegroundCarColorSpan
 import androidx.car.app.model.Pane
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
@@ -18,9 +22,10 @@ import androidx.lifecycle.LifecycleOwner
 import java.util.Locale
 
 /**
- * The main car screen: one picture with the range dial, battery on arrival,
- * battery, consumption and the km you get per 10 % of battery (DashImage),
- * the OBD switch in the corner, the reserve choice and "Can I make it?".
+ * The main car screen: range, battery on arrival and consumption as the car's
+ * own text rows, the battery ring as a picture beside them (DashImage), the
+ * Diagnostics button and the OBD switch in the corner, the reserve choice and
+ * "Can I make it?".
  */
 class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycleObserver {
   private val main = Handler(Looper.getMainLooper())
@@ -71,27 +76,7 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
       "|" + (s.dest?.place?.name ?: "") + "|" + Math.round(s.dest?.arrivalPct ?: 0.0) + "|" + (s.dest?.status ?: "") +
       "|" + Math.round(s.dest?.remainingKm ?: 0.0) +
       "|" + CarStore.pendingDestination(carContext).length +
-      "|" + s.speedBand + "|" + s.charging + "|" + obdShown(s) + "|" + s.picSize
-  }
-
-  /**
-   * Side of the picture in dp. The car shows it at its own size beside the
-   * rows, so it is fitted to the screen: just under half the width, and the
-   * height left between the header and the buttons. A size picked in Settings
-   * wins. Also notes what the car reported, for the Settings screen.
-   */
-  private fun pictureSize(setting: Int): IntArray {
-    val m = carContext.resources.displayMetrics
-    val dpi = if (m.densityDpi > 0) m.densityDpi else 160
-    val w = m.widthPixels * 160f / dpi
-    val h = m.heightPixels * 160f / dpi
-    val fitted = Math.round(Math.min(w * 0.45f, h - 230f))
-    val dp = if (setting > 0) setting else Math.max(480, Math.min(1200, fitted))
-    CarStore.setCarDisplay(
-      carContext,
-      String.format(Locale.US, "%d x %d dp, %d dpi, picture %d dp", Math.round(w), Math.round(h), dpi, dp)
-    )
-    return intArrayOf(dp, dpi)
+      "|" + s.speedBand + "|" + s.charging + "|" + obdShown(s)
   }
 
   @Suppress("DEPRECATION")
@@ -117,48 +102,30 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
       val reserve = if (pending >= 0) pending else state.reserve
       val to = state.dest
       val showTo = to != null && !CarStore.pendingDestination(carContext).contains("\"clear\"")
-      val reading = if (state.obd) "Live from the car (OBD)" else if (state.driving) "Estimated" else "No drive running"
 
-      // The picture carries range, arrival, battery, consumption and km per 10 %.
-      // Where the car cannot show a picture, the same goes into the rows.
-      val icon = if (carContext.carAppApiLevel >= 4) {
-        dash(
-          range, battery, state.usable, state.consumption, per10, reserve, state.speedBand, state.charging,
-          if (to != null && showTo) to.arrivalPct else null, to?.status ?: "ok", pictureSize(state.picSize)
+      // The numbers are the car's own text rows; the picture beside them is the battery ring.
+      val toText = if (reserve > 0) "to $reserve% reserve" else "to 0%"
+      pane.addRow(
+        row(
+          "$range km range",
+          toText + " · battery " + battery + "%" + (if (state.charging) " · charging" else "") +
+            (if (!state.obd && state.driving) " (estimated)" else "")
         )
-      } else {
-        null
+      )
+      if (to != null && showTo) {
+        val where = to.place.name + " · " + distance(to.remainingKm) + " · " + duration(to.minutes)
+        val color = if (to.arrivalPct <= 0.0) CarColor.RED else if (to.status == "ok") CarColor.GREEN else CarColor.YELLOW
+        val line = SpannableString(where)
+        line.setSpan(ForegroundCarColorSpan.create(color), 0, where.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        val title = if (to.arrivalPct <= 0.0) "Arrival: not enough battery" else "Arrival " + Math.round(to.arrivalPct) + "%"
+        pane.addRow(Row.Builder().setTitle(title).addText(line).build())
       }
-      if (icon != null) {
-        pane.setImage(icon)
-        // the car wants at least one row: the destination, or how to add one
-        if (to != null && showTo) {
-          pane.addRow(row(to.place.name, distance(to.remainingKm) + " · " + duration(to.minutes)))
-        } else {
-          pane.addRow(row("No destination", "Add one with “Can I make it?”"))
-        }
-      } else {
-        pane.addRow(row("Range", String.format(Locale.US, "%d km · %d%%", range, battery)))
-        pane.addRow(
-          row("Consumption", String.format(Locale.US, "%.1f kWh/100 km · %d km per 10%%", state.consumption, per10))
-        )
-        pane.addRow(row("Reserve", if (reserve > 0) "$reserve%" else "Off"))
-        // at most four rows fit: the arrival line takes the place of the battery reading
-        if (to != null && showTo) {
-          val pct = Math.round(to.arrivalPct)
-          pane.addRow(
-            row(
-              "Arrival",
-              if (to.status == "no" && to.arrivalPct < 0) {
-                to.place.name + " · not enough battery"
-              } else {
-                to.place.name + " · " + pct + "% on arrival"
-              }
-            )
-          )
-        } else {
-          pane.addRow(row("Battery reading", reading))
-        }
+      pane.addRow(
+        row(String.format(Locale.US, "%.1f kWh/100 km", state.consumption), "$per10 km per 10% of battery")
+      )
+      if (carContext.carAppApiLevel >= 4) {
+        val icon = dash(battery, state.usable, state.speedBand, state.charging)
+        if (icon != null) pane.setImage(icon)
       }
 
       // Off -> 10% -> 20% -> Off; the phone app picks it up within a few seconds
@@ -266,18 +233,11 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
   }
 
   /** The picture; drawn again only when what it shows has changed. */
-  private fun dash(
-    range: Long, battery: Long, usable: Double, consumption: Double, per10: Long, reserve: Int,
-    speedBand: Int, charging: Boolean, arrivalPct: Double?, arrivalStatus: String, size: IntArray
-  ): CarIcon? {
-    val k = range.toString() + "|" + battery + "|" + RingImage.ringColor(usable) + "|" +
-      String.format(Locale.US, "%.1f", consumption) + "|" + per10 + "|" + reserve + "|" + speedBand + "|" + charging +
-      "|" + (if (arrivalPct != null) Math.round(arrivalPct).toString() + arrivalStatus else "-") +
-      "|" + size[0] + "|" + size[1]
+  private fun dash(battery: Long, usable: Double, speedBand: Int, charging: Boolean): CarIcon? {
+    val k = battery.toString() + "|" + RingImage.ringColor(usable) + "|" + speedBand + "|" + charging
     if (k == imageKey && image != null) return image
     return try {
-      val bmp = DashImage.draw(range, battery, usable, consumption, per10, reserve, speedBand, charging, arrivalPct, arrivalStatus, size[0], size[1])
-      val icon = CarIcon.Builder(IconCompat.createWithBitmap(bmp)).build()
+      val icon = CarIcon.Builder(IconCompat.createWithBitmap(DashImage.draw(battery, usable, speedBand, charging))).build()
       image = icon
       imageKey = k
       icon

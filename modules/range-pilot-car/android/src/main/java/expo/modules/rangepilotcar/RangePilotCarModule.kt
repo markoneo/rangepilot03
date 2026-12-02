@@ -66,12 +66,6 @@ class RangePilotCarModule : Module() {
       if (context != null) CarStore.setPendingDiag(context, false)
     }
 
-    // The car screen as last seen and the picture size used on it, or "".
-    Function("carDisplay") {
-      val context = appContext.reactContext
-      if (context != null) CarStore.carDisplay(context) else ""
-    }
-
     // OBD switched "on" or "off" on the car screen since the last call, or "".
     Function("takeObd") {
       val context = appContext.reactContext

@@ -164,7 +164,6 @@ async function sync(force = false) {
       charging: obd.charging,
       obdStatus: obd.status,
       obdSetUp: await obdEnabled().catch(() => false),
-      picSize: (await loadPrefs().catch(() => null))?.carPicSize || 0,
       ts: now,
       ocmKey: process.env.EXPO_PUBLIC_OCM_KEY || '',
       googleKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY || '',
@@ -263,7 +262,6 @@ async function sync(force = false) {
       state.charging,
       state.obdStatus,
       state.obdSetUp,
-      state.picSize,
       state.diag ? `${state.diag.at}|${state.diag.note}|${state.diag.rows.map((r) => r.text).join(';')}` : '',
     ].join('|');
     if (key === lastKey) return;

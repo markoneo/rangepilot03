@@ -54,8 +54,6 @@ export interface CarState {
   obdStatus: string;
   /** an adapter has been connected before, so the car screen may switch it on */
   obdSetUp: boolean;
-  /** side of the car picture in dp; 0 = fitted to the car screen */
-  picSize: number;
   /** the last check of the car as lines for the car's Diagnostics screen, or null without one */
   diag: { at: number; note: string; rows: { title: string; text: string; tone: 'ok' | 'warn' | 'bad' | '' }[] } | null;
 }
@@ -81,7 +79,6 @@ const native =
     ? requireOptionalNativeModule<{ setState(json: string): void; takeReserve?(): number;
         takeDestination?(): string;
         takeObd?(): string;
-        carDisplay?(): string;
         takeDiag?(): boolean;
         diagDone?(): void;
         bubbleAllowed?(): boolean;
@@ -139,15 +136,6 @@ export function carDiagDone(): void {
   try {
     native?.diagDone?.();
   } catch {}
-}
-
-/** The car screen as last seen and the picture size used on it ("1707 x 960 dp, 160 dpi, picture 730 dp"), or "". */
-export function carDisplay(): string {
-  try {
-    return native?.carDisplay?.() ?? '';
-  } catch {
-    return '';
-  }
 }
 
 /** OBD switched on or off on the car screen since the last call, or null. */

@@ -10,23 +10,18 @@ import android.graphics.Typeface
 import java.util.Locale
 
 /**
- * The picture of the main car screen: the range dial on top and four tiles
- * below it — battery on arrival, battery as ten bars, consumption and the km
- * one gets per 10 % of battery — over a quiet landscape that fades out as the
- * car goes faster.
+ * The picture of the main car screen: the battery as a ring with its % in the
+ * middle, over a quiet landscape that fades out as the car goes faster.
  *
- * Android Auto shows an app one square picture next to its own text rows, at
- * the picture's own size in dp. 480 dp turned out small on a large car screen,
- * so the size is chosen per car (see RangeScreen.pictureDp) and the picture is
- * drawn at the car screen's density.
- * (All measures below are on a 960 grid, scaled when drawing.)
+ * Android Auto gives an app's picture a fixed box of about a third of the
+ * screen, whatever size is sent (tried up to 1200 dp), so the picture carries
+ * one thing only and the numbers are the car's own text rows beside it.
  * Nothing moves in it; the car does not allow animation.
  */
 object DashImage {
   /** the grid everything is laid out on */
   private const val SIZE = 960
-  /** a picture larger than this is not sharper on any car screen, only heavier to hand over */
-  private const val MAX_PIXELS = 1440
+  private const val PIXELS = 720
 
   private const val BG = 0xFF111418.toInt()
   private const val TRACK = 0xFF2B3036.toInt()
@@ -67,39 +62,15 @@ object DashImage {
   }
 
   /**
-   * @param arrivalPct battery left at the destination, or null without a destination
+   * @param usablePct battery above the reserve: the colour of the ring
    * @param speedBand 0..3, see [speedBand]
    */
-  fun draw(
-    rangeKm: Long,
-    batteryPct: Long,
-    usablePct: Double,
-    consumption: Double,
-    per10Km: Long,
-    reserve: Int,
-    speedBand: Int,
-    charging: Boolean,
-    arrivalPct: Double?,
-    arrivalStatus: String,
-    /** side of the picture on the car screen, in dp */
-    sizeDp: Int,
-    /** density of the car screen */
-    dpi: Int
-  ): Bitmap {
-    // sizeDp at the car's density; past MAX_PIXELS the density is lowered instead, the size on screen stays
-    var density = Math.max(120, Math.min(640, dpi))
-    var pixels = Math.round(sizeDp * density / 160f)
-    if (pixels > MAX_PIXELS) {
-      density = Math.max(120, Math.round(MAX_PIXELS * 160f / sizeDp))
-      pixels = Math.round(sizeDp * density / 160f)
-    }
-    val bmp = Bitmap.createBitmap(pixels, pixels, Bitmap.Config.ARGB_8888)
-    bmp.density = density
+  fun draw(batteryPct: Long, usablePct: Double, speedBand: Int, charging: Boolean): Bitmap {
+    val bmp = Bitmap.createBitmap(PIXELS, PIXELS, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    c.scale(pixels / SIZE.toFloat(), pixels / SIZE.toFloat())
+    c.scale(PIXELS / SIZE.toFloat(), PIXELS / SIZE.toFloat())
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
     val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    val normal = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
     val w = SIZE.toFloat()
 
     // dark tile, so everything reads the same on a light (day) car theme
@@ -108,17 +79,17 @@ object DashImage {
     c.save()
     c.clipPath(clip)
     c.drawColor(BG)
+    c.translate(0f, 120f)
     landscape(c, p, FADE[Math.max(0, Math.min(3, speedBand))])
     c.restore()
 
-    // ---- dial ----
-    val cx = 480f
-    val cy = 318f
-    val r = 216f
+    val cx = w / 2
+    val cy = w / 2
+    val r = 370f
     val color = RingImage.ringColor(usablePct)
     val oval = RectF(cx - r, cy - r, cx + r, cy + r)
     p.style = Paint.Style.STROKE
-    p.strokeWidth = 40f
+    p.strokeWidth = 76f
     p.strokeCap = Paint.Cap.BUTT
     p.color = TRACK
     c.drawArc(oval, 0f, 360f, false, p)
@@ -130,126 +101,24 @@ object DashImage {
       p.strokeCap = Paint.Cap.BUTT
     }
 
+    // "49%" in the middle, the % sign smaller
     p.style = Paint.Style.FILL
-    p.textAlign = Paint.Align.CENTER
     p.typeface = bold
     p.color = TEXT
-    val km = Math.max(0L, rangeKm).toString()
-    p.textSize = if (km.length >= 4) 150f else 196f
-    c.drawText(km, cx, cy + 52f, p)
-    p.typeface = normal
-    p.color = DIM
-    p.textSize = 44f
-    c.drawText("km range", cx, cy + 108f, p)
-    p.typeface = bold
-    p.color = color
-    p.textSize = 36f
-    c.drawText(if (reserve > 0) "to $reserve% reserve" else "to 0%", cx, cy + 158f, p)
-
-    // ---- tiles ----
-    val m = 28f
-    val gap = 16f
-    val tw = (w - 2 * m - gap) / 2
-    val th = 146f
-    val y1 = 606f
-    val y2 = y1 + th + gap
-    val x2 = m + tw + gap
-    val icon = 58f
-    val barColor = if (pct >= 20) GREEN else if (pct >= 10) AMBER else RED
-
-    if (arrivalPct != null) {
-      val ac = arrivalColor(arrivalPct, arrivalStatus)
-      tile(c, p, m, y1, tw, th, mix(BG, ac, 0.2), ac)
-      pin(c, p, m + 22f, y1 + (th - icon) / 2, icon, ac, mix(BG, ac, 0.2))
-      p.style = Paint.Style.FILL
-      p.typeface = normal
-      p.textAlign = Paint.Align.LEFT
-      p.color = ac
-      p.textSize = 32f
-      c.drawText("Arrival", m + 22f + icon + 12f, y1 + th / 2 + 11f, p)
-      value(c, p, m, y1, tw, th, Math.max(0L, Math.round(arrivalPct)).toString() + "%", null, ac, 76f, bold, normal)
-
-      tile(c, p, x2, y1, tw, th, CARD, 0)
-      bars(c, p, x2 + 24f, y1 + (th - 66f) / 2, 16f, 66f, 6f, pct, barColor)
-      if (charging) bolt(c, p, x2 + 24f + 214f + 8f, y1 + (th - 44f) / 2, 44f, GREEN)
-      value(c, p, x2, y1, tw, th, "$pct%", null, TEXT, 60f, bold, normal)
-    } else {
-      // no destination: the battery takes the whole row
-      val full = w - 2 * m
-      tile(c, p, m, y1, full, th, CARD, 0)
-      bars(c, p, m + 30f, y1 + (th - 70f) / 2, 34f, 70f, 12f, pct, barColor)
-      if (charging) {
-        val bx = m + 30f + 448f + 18f
-        bolt(c, p, bx, y1 + (th - 52f) / 2, 52f, GREEN)
-        p.style = Paint.Style.FILL
-        p.typeface = normal
-        p.textAlign = Paint.Align.LEFT
-        p.color = GREEN
-        p.textSize = 34f
-        c.drawText("Charging", bx + 50f, y1 + th / 2 + 12f, p)
-      }
-      value(c, p, m, y1, full, th, "$pct%", null, TEXT, 76f, bold, normal)
-    }
-
-    tile(c, p, m, y2, tw, th, CARD, 0)
-    bolt(c, p, m + 22f, y2 + (th - icon) / 2, icon, GREEN)
-    value(c, p, m, y2, tw, th, String.format(Locale.US, "%.1f", consumption), "kWh", TEXT, 68f, bold, normal)
-
-    tile(c, p, x2, y2, tw, th, CARD, 0)
-    road(c, p, x2 + 22f, y2 + (th - icon) / 2, icon, GREEN)
-    value(c, p, x2, y2, tw, th, per10Km.toString(), "km/10%", TEXT, 68f, bold, normal)
+    p.textAlign = Paint.Align.LEFT
+    val number = pct.toString()
+    p.textSize = if (number.length >= 3) 250f else 310f
+    val nw = p.measureText(number)
+    val big = p.textSize
+    p.textSize = big * 0.46f
+    val sw = p.measureText("%")
+    val left = cx - (nw + sw + 8f) / 2
+    val base = cy + big * 0.35f
+    c.drawText("%", left + nw + 8f, base, p)
+    p.textSize = big
+    c.drawText(number, left, base, p)
+    if (charging) bolt(c, p, cx - 55f, cy + 170f, 110f, GREEN)
     return bmp
-  }
-
-  // ---- pieces ----
-
-  private fun tile(c: Canvas, p: Paint, x: Float, y: Float, w: Float, h: Float, fill: Int, border: Int) {
-    val rect = RectF(x, y, x + w, y + h)
-    p.style = Paint.Style.FILL
-    p.color = fill
-    c.drawRoundRect(rect, 30f, 30f, p)
-    if (border != 0) {
-      rect.inset(2f, 2f)
-      p.style = Paint.Style.STROKE
-      p.strokeWidth = 4f
-      p.color = border
-      c.drawRoundRect(rect, 28f, 28f, p)
-      p.style = Paint.Style.FILL
-    }
-  }
-
-  /** The number at the right edge of a tile, with a small unit after it. */
-  private fun value(
-    c: Canvas, p: Paint, x: Float, y: Float, w: Float, h: Float,
-    text: String, unit: String?, color: Int, size: Float, bold: Typeface, normal: Typeface
-  ) {
-    var right = x + w - 26f
-    val base = y + h / 2 + size * 0.36f
-    p.style = Paint.Style.FILL
-    p.textAlign = Paint.Align.RIGHT
-    if (unit != null) {
-      p.typeface = normal
-      p.color = DIM
-      p.textSize = 30f
-      c.drawText(unit, right, base, p)
-      right -= p.measureText(unit) + 12f
-    }
-    p.typeface = bold
-    p.color = color
-    p.textSize = size
-    c.drawText(text, right, base, p)
-  }
-
-  /** Ten bars, one per 10 % of battery; the one in progress is drawn dimmer. */
-  private fun bars(c: Canvas, p: Paint, x: Float, y: Float, bw: Float, bh: Float, gap: Float, pct: Long, color: Int) {
-    val full = (pct / 10).toInt()
-    val part = pct - full * 10
-    p.style = Paint.Style.FILL
-    for (i in 0 until 10) {
-      p.color = if (i < full) color else if (i == full && part >= 3) mix(BAR_OFF, color, 0.45) else BAR_OFF
-      val l = x + i * (bw + gap)
-      c.drawRoundRect(RectF(l, y, l + bw, y + bh), 5f, 5f, p)
-    }
   }
 
   /** Icons are drawn on a 32-unit grid, scaled to [s] px. */
@@ -266,44 +135,6 @@ object DashImage {
     p.style = Paint.Style.FILL
     p.color = color
     c.drawPath(path, p)
-  }
-
-  private fun pin(c: Canvas, p: Paint, x: Float, y: Float, s: Float, color: Int, inside: Int) {
-    val k = s / 32f
-    val stroke = Math.max(3f, 2.6f * k)
-    // the point
-    val tip = Path()
-    tip.moveTo(x + 9.5f * k, y + 20f * k)
-    tip.lineTo(x + 22.5f * k, y + 20f * k)
-    tip.lineTo(x + 16f * k, y + 29f * k)
-    tip.close()
-    p.style = Paint.Style.FILL
-    p.color = color
-    c.drawPath(tip, p)
-    // the head, hollow
-    p.color = inside
-    c.drawCircle(x + 16f * k, y + 14f * k, 9f * k - stroke / 2, p)
-    p.style = Paint.Style.STROKE
-    p.strokeWidth = stroke
-    p.color = color
-    c.drawCircle(x + 16f * k, y + 14f * k, 9f * k - stroke / 2, p)
-    c.drawCircle(x + 16f * k, y + 14f * k, 3.2f * k - stroke / 2, p)
-    p.style = Paint.Style.FILL
-  }
-
-  private fun road(c: Canvas, p: Paint, x: Float, y: Float, s: Float, color: Int) {
-    val k = s / 32f
-    p.style = Paint.Style.STROKE
-    p.strokeWidth = 2.8f * k
-    p.strokeCap = Paint.Cap.ROUND
-    p.color = color
-    c.drawLine(x + 11f * k, y + 5f * k, x + 4f * k, y + 27f * k, p)
-    c.drawLine(x + 21f * k, y + 5f * k, x + 28f * k, y + 27f * k, p)
-    for (top in floatArrayOf(6f, 14f, 22f)) {
-      c.drawLine(x + 16f * k, y + top * k, x + 16f * k, y + (top + 4f) * k, p)
-    }
-    p.strokeCap = Paint.Cap.BUTT
-    p.style = Paint.Style.FILL
   }
 
   /**
