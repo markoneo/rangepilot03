@@ -735,6 +735,14 @@ export async function diagnose(onStep?: (step: string) => void): Promise<Diagnos
   return result;
 }
 
+/**
+ * A temperature of exactly -40 °C is the lowest the standard can say: the unit
+ * has no sensor for it and sends zero. Such a value is not shown.
+ */
+export function notMeasured(v: StdValue): boolean {
+  return (v.pid === '05' || v.pid === '46') && /^0+$/.test(v.raw);
+}
+
 export interface DiagSummary {
   /** codes failing right now */
   active: string[];

@@ -4,7 +4,7 @@ import { loadAppState, loadCarSettings, loadPrefs, savePrefs } from './storage';
 import { destinationRemainingKm, rangeFor } from './trackCore';
 import { estimateArrival, loadRecentPlaces, rememberPlace } from './maps';
 import { connectObd, disconnectObd, getObd, obdEnabled } from './obd';
-import { diagnose, lastDiagnosis, scanBlocked, summarize, voltageVerdict, type Diagnosis } from './carScan';
+import { diagnose, lastDiagnosis, notMeasured, scanBlocked, summarize, voltageVerdict, type Diagnosis } from './carScan';
 import {
   carDiagDone,
   takeCarDiag,
@@ -55,8 +55,8 @@ function diagRows(d: Diagnosis, batteryPct: number, live: boolean): NonNullable<
     rows.push({ title: '12 V battery', text: `${d.volts.toFixed(1)} V · ${v.text.replace(/\.$/, '')}`, tone: v.tone });
   }
   rows.push({ title: 'Drive battery', text: `${Math.round(batteryPct)}% · ${live ? 'live from the car' : 'estimated'}`, tone: '' });
-  const coolant = d.values.find((v) => v.pid === '05')?.value;
-  const outside = d.values.find((v) => v.pid === '46')?.value;
+  const coolant = d.values.find((v) => v.pid === '05' && !notMeasured(v))?.value;
+  const outside = d.values.find((v) => v.pid === '46' && !notMeasured(v))?.value;
   const temps = [coolant ? `Coolant ${coolant}` : '', outside ? `outside ${outside}` : ''].filter(Boolean).join(' · ');
   if (temps) rows.push({ title: 'Temperatures at the last check', text: temps, tone: '' });
   if (d.units.length) rows.push({ title: 'Control units', text: `${d.units.length} answering`, tone: '' });

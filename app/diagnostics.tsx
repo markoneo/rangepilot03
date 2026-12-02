@@ -14,6 +14,7 @@ import {
   codeArea,
   diagnose,
   lastDiagnosis,
+  notMeasured,
   scanBlocked,
   summarize,
   voltageVerdict,
@@ -29,10 +30,12 @@ import {
 const TONE = { ok: C.green, warn: C.amber, bad: C.red };
 const TONE_BG = { ok: C.greenDim, warn: C.amberDim, bad: C.redDim };
 
-/** Standard values that belong under "since the fault codes were cleared", not under the live ones. */
-const HISTORY = ['21', '30', '31', '4D', '4E'];
-/** Shown elsewhere (fault codes) or of no use on the screen. */
-const HIDDEN = ['01', '1C', '51'];
+/**
+ * Standard values left out: shown elsewhere (fault codes), of no use on the
+ * screen, or counters "since the fault codes were cleared" that cars like the
+ * Forthing S7 answer with a fixed number (74 km on two different days).
+ */
+const HIDDEN = ['01', '1C', '41', '51', '21', '30', '31', '4D', '4E'];
 
 const UNIT_NAMES: Record<string, string> = {
   BMS: 'Battery (BMS)',
@@ -100,8 +103,7 @@ export default function DiagnosticsScreen() {
   };
 
   const sum = diag ? summarize(diag) : null;
-  const live = diag ? diag.values.filter((v) => !HISTORY.includes(v.pid) && !HIDDEN.includes(v.pid)) : [];
-  const history = diag ? diag.values.filter((v) => HISTORY.includes(v.pid)) : [];
+  const live = diag ? diag.values.filter((v) => !HIDDEN.includes(v.pid) && !notMeasured(v)) : [];
   const unitVolts = diag?.values.find((v) => v.pid === '42');
   const withCodes = diag ? diag.units.filter((u) => u.codes) : [];
 
@@ -213,15 +215,6 @@ export default function DiagnosticsScreen() {
                   ))}
                 </View>
                 <Text style={styles.small}>As read at the last check, with the car parked.</Text>
-              </Card>
-            )}
-
-            {history.length > 0 && (
-              <Card>
-                <Label>Since fault codes were cleared</Label>
-                {history.map((v) => (
-                  <Row key={v.pid} name={v.name} value={v.value} />
-                ))}
               </Card>
             )}
 
