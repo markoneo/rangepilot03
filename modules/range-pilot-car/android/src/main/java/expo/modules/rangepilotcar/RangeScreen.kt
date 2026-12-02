@@ -71,7 +71,7 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
   private fun key(s: CarState?): String {
     if (s == null) return "none"
     return Math.round(s.battery).toString() + "|" + Math.round(s.rangeKm) + "|" +
-      String.format(Locale.US, "%.1f", s.consumption) + "|" + Math.round(s.usable) + "|" + s.driving +
+      String.format(Locale.US, "%.1f", s.consumption) + "|" + Math.round(s.per10Km) + "|" + Math.round(s.usable) + "|" + s.driving +
       "|" + s.reserve + "|" + s.obd + "|" + CarStore.pendingReserve(carContext) +
       "|" + (s.dest?.place?.name ?: "") + "|" + Math.round(s.dest?.arrivalPct ?: 0.0) + "|" + (s.dest?.status ?: "") +
       "|" + Math.round(s.dest?.remainingKm ?: 0.0) +
@@ -95,8 +95,10 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
     } else {
       val battery = Math.round(state.battery)
       val range = Math.round(Math.max(0.0, state.rangeKm))
+      // the phone's own figure, so both screens say the same; worked out here only for an older app state
       val per10 = Math.round(
-        if (state.consumption > 0) state.capacityKwh * 0.1 / state.consumption * 100.0 else 0.0
+        if (state.per10Km > 0) state.per10Km
+        else if (state.consumption > 0) state.capacityKwh * 0.1 / state.consumption * 100.0 else 0.0
       )
       val pending = CarStore.pendingReserve(carContext)
       val reserve = if (pending >= 0) pending else state.reserve

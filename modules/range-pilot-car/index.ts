@@ -15,6 +15,8 @@ export interface CarState {
   rangeKm: number;
   /** kWh/100 km */
   consumption: number;
+  /** km per 10 % of battery, as the phone shows it */
+  per10Km: number;
   capacityKwh: number;
   /** a drive is running */
   driving: boolean;
