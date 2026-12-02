@@ -194,9 +194,14 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
     val template = PaneTemplate.Builder(pane.build()).setHeaderAction(Action.APP_ICON)
     if (state != null) {
       try {
-        template.setActionStrip(ActionStrip.Builder().addAction(obdAction(state)).build())
+        // the way to the Diagnostics screen (an icon; the car allows one button with text here), then the OBD switch
+        template.setActionStrip(ActionStrip.Builder().addAction(diagAction()).addAction(obdAction(state)).build())
       } catch (e: Exception) {
-        // a car that does not take the button still gets the screen
+        try {
+          template.setActionStrip(ActionStrip.Builder().addAction(obdAction(state)).build())
+        } catch (e2: Exception) {
+          // a car that does not take the buttons still gets the screen
+        }
       }
     }
     return template.build()
@@ -223,6 +228,16 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
     val icon = powerIcon(on)
     if (icon != null) action.setIcon(icon)
     return action.build()
+  }
+
+  private var diagIcon: CarIcon? = null
+
+  private fun diagAction(): Action {
+    val icon = diagIcon ?: CarIcon.Builder(IconCompat.createWithBitmap(DashImage.pulseIcon())).build().also { diagIcon = it }
+    return Action.Builder()
+      .setIcon(icon)
+      .setOnClickListener { screenManager.push(DiagnosticsScreen(carContext)) }
+      .build()
   }
 
   private fun powerIcon(on: Boolean): CarIcon? {

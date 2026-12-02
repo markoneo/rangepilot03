@@ -387,6 +387,27 @@ object DashImage {
     c.restore()
   }
 
+  /** A heartbeat line, the button to the Diagnostics screen, 96 x 96 px. */
+  fun pulseIcon(): Bitmap {
+    val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    p.style = Paint.Style.STROKE
+    p.strokeCap = Paint.Cap.ROUND
+    p.strokeJoin = Paint.Join.ROUND
+    p.strokeWidth = 9f
+    p.color = Color.WHITE
+    val path = Path()
+    path.moveTo(8f, 52f)
+    path.lineTo(28f, 52f)
+    path.lineTo(38f, 24f)
+    path.lineTo(54f, 76f)
+    path.lineTo(64f, 52f)
+    path.lineTo(88f, 52f)
+    c.drawPath(path, p)
+    return bmp
+  }
+
   /** The power symbol of the OBD button, 96 x 96 px. */
   fun powerIcon(on: Boolean): Bitmap {
     val s = 96f

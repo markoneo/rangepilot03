@@ -56,6 +56,8 @@ export interface CarState {
   obdSetUp: boolean;
   /** side of the car picture in dp; 0 = fitted to the car screen */
   picSize: number;
+  /** the last check of the car as lines for the car's Diagnostics screen, or null without one */
+  diag: { at: number; note: string; rows: { title: string; text: string; tone: 'ok' | 'warn' | 'bad' | '' }[] } | null;
 }
 
 /** A destination picked on the car screen (route already calculated there), or a request to clear it. */
@@ -80,6 +82,8 @@ const native =
         takeDestination?(): string;
         takeObd?(): string;
         carDisplay?(): string;
+        takeDiag?(): boolean;
+        diagDone?(): void;
         bubbleAllowed?(): boolean;
         openBubblePermission?(): void;
         showBubble?(): void;
@@ -119,6 +123,22 @@ export function takeCarDestination(): CarDestination | null {
   } catch {
     return null;
   }
+}
+
+/** "Check now" was tapped on the car's Diagnostics screen since the last call. */
+export function takeCarDiag(): boolean {
+  try {
+    return !!native?.takeDiag?.();
+  } catch {
+    return false;
+  }
+}
+
+/** Tell the car screen that the check it asked for is over. */
+export function carDiagDone(): void {
+  try {
+    native?.diagDone?.();
+  } catch {}
 }
 
 /** The car screen as last seen and the picture size used on it ("1707 x 960 dp, 160 dpi, picture 730 dp"), or "". */

@@ -30,6 +30,7 @@ import {
   type Hit,
   type StdValue,
   type UnitInfo,
+  voltageVerdict,
 } from '@/utils/carScan';
 
 /**
@@ -70,14 +71,7 @@ async function share(text: string) {
   await Sharing.shareAsync(uri, { mimeType: 'text/plain', dialogTitle: 'Send the car data scan' });
 }
 
-/** What a 12 V reading at the OBD socket says. */
-function voltageVerdict(v: number): { text: string; color: string } {
-  if (v >= 13.2) return { text: 'Being charged by the car. Fine.', color: C.green };
-  if (v >= 12.3) return { text: 'Fine.', color: C.green };
-  if (v >= 11.9) return { text: 'A little low. Worth watching.', color: C.amber };
-  return { text: 'Low. Have the 12 V battery checked.', color: C.red };
-}
-
+const TONE = { ok: C.green, warn: C.amber, bad: C.red };
 export default function CarScanScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -237,7 +231,7 @@ export default function CarScanScreen() {
           {volts === null && <Text style={styles.result}>The adapter gave no reading.</Text>}
           {typeof volts === 'number' && (
             <Text style={styles.result}>
-              {volts.toFixed(1)} V · <Text style={{ color: voltageVerdict(volts).color }}>{voltageVerdict(volts).text}</Text>
+              {volts.toFixed(1)} V · <Text style={{ color: TONE[voltageVerdict(volts).tone] }}>{voltageVerdict(volts).text}</Text>
             </Text>
           )}
         </Card>

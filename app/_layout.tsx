@@ -131,6 +131,7 @@ export default function RootLayout() {
         <Stack.Screen name="charges" />
         <Stack.Screen name="chargers" />
         <Stack.Screen name="car-scan" />
+        <Stack.Screen name="diagnostics" />
         <Stack.Screen name="+not-found" />
       </Stack>
       <StatusBar style="light" />

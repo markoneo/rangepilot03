@@ -247,6 +247,12 @@ const bytes = (hex: string) => (hex.match(/../g) ?? []).map((h) => parseInt(h, 1
 export async function standardValues(onProgress?: (done: number, of: number) => void): Promise<StdValue[]> {
   return session('Standard values', async (raw) => {
     await aim(raw);
+    return stdValues(raw, onProgress);
+  });
+}
+
+async function stdValues(raw: ObdRaw, onProgress?: (done: number, of: number) => void): Promise<StdValue[]> {
+  {
     const offered: number[] = [];
     // each "what do you support" answer covers the next 32 values; the last bit says whether there is more
     for (let base = 0; base <= 0xc0; base += 0x20) {
@@ -279,7 +285,7 @@ export async function standardValues(onProgress?: (done: number, of: number) => 
       out.push({ pid: hex2(pid), name: known?.[0] ?? `Value ${hex2(pid)}`, value, raw: rawHex });
     }
     return out;
-  });
+  }
 }
 
 // ---- 4. fault codes of the battery unit ----
@@ -288,6 +294,8 @@ export interface FaultCodes {
   stored: string[];
   pending: string[];
   permanent: string[];
+  /** failing right now, where the unit says so (the others are only remembered) */
+  active: string[];
   /** false when the unit would not say: "no codes" then means nothing */
   checked: boolean;
 }
@@ -314,20 +322,20 @@ function parseCodes(data: string | null, reply: string): string[] {
 /** Units that refuse the standard fault code questions and are asked the workshop way instead. */
 const workshopWay = new Set<string>();
 
-async function codes(raw: ObdRaw): Promise<FaultCodes> {
+async function codes(raw: ObdRaw, of?: string): Promise<FaultCodes> {
   needUnit(raw);
-  const unit = (await getScanUnit()) ?? raw.unit ?? '';
+  const unit = of ?? (await getScanUnit()) ?? raw.unit ?? '';
   if (!workshopWay.has(unit)) {
     const first = payload(await ask(raw, '03'));
     if (first && first.startsWith('7F03')) {
       workshopWay.add(unit);
-    } else {
+    } else if (first) {
       const stored = parseCodes(first, '43');
       await sleep(80);
       const pending = parseCodes(payload(await ask(raw, '07')), '47');
       await sleep(80);
       const permanent = parseCodes(payload(await ask(raw, '0A')), '4A');
-      return { stored, pending, permanent, checked: first != null };
+      return { stored, pending, permanent, active: [], checked: true };
     }
     await sleep(80);
   }
@@ -335,18 +343,20 @@ async function codes(raw: ObdRaw): Promise<FaultCodes> {
   const data = payload(await ask(raw, '19020D', 6000));
   if (!data || !data.startsWith('5902')) {
     note('this unit does not let its fault codes be read');
-    return { stored: [], pending: [], permanent: [], checked: false };
+    return { stored: [], pending: [], permanent: [], active: [], checked: false };
   }
   const stored: string[] = [];
   const pending: string[] = [];
+  const active: string[] = [];
   // after "59 02 <mask>": three bytes of code and one of status, repeated
   const b = bytes(data.slice(6));
   for (let i = 0; i + 3 < b.length; i += 4) {
     if (!(b[i + 3] & 0x0d)) continue;
     const name = `${codeName(b[i], b[i + 1])}-${hex2(b[i + 2])}`;
     (b[i + 3] & 0x08 ? stored : pending).push(name);
+    if (b[i + 3] & 0x01) active.push(name);
   }
-  return { stored, pending, permanent: [], checked: true };
+  return { stored, pending, permanent: [], active, checked: true };
 }
 
 export async function readCodes(): Promise<FaultCodes> {
@@ -593,4 +603,178 @@ export async function scanReport(): Promise<string> {
     scanLog(),
   ];
   return lines.join('\n');
+}
+
+
+// ---- diagnostics: one read-only check of the car, kept for the Diagnostics screens ----
+
+/** What a 12 V reading says. */
+export function voltageVerdict(v: number): { text: string; tone: 'ok' | 'warn' | 'bad' } {
+  if (v >= 13.2) return { text: 'Being charged by the car. Fine.', tone: 'ok' };
+  if (v >= 12.3) return { text: 'Fine.', tone: 'ok' };
+  if (v >= 11.9) return { text: 'A little low. Worth watching.', tone: 'warn' };
+  return { text: 'Low. Have the 12 V battery checked.', tone: 'bad' };
+}
+
+export interface DiagUnit {
+  /** request address, e.g. 7E2 */
+  address: string;
+  /** what the unit calls itself (BMS, MCU…), when it says */
+  name: string | null;
+  /** the unit the app reads the battery % from */
+  current: boolean;
+  part: string | null;
+  software: string | null;
+  hardware: string | null;
+  /** build date, 2024-08-15 */
+  built: string | null;
+  /** null: the unit was not asked (it did not give its name) */
+  codes: FaultCodes | null;
+}
+
+export interface Diagnosis {
+  /** when the check ran (ms) */
+  at: number;
+  /** 12 V battery as the adapter measures it */
+  volts: number | null;
+  /** standard values of the unit that reports the battery % */
+  values: StdValue[];
+  units: DiagUnit[];
+}
+
+const DIAG_KEY = 'ev_diag_last';
+
+export async function lastDiagnosis(): Promise<Diagnosis | null> {
+  try {
+    const d = JSON.parse((await kv.getItem(DIAG_KEY)) ?? 'null');
+    return d && typeof d.at === 'number' && Array.isArray(d.units) && Array.isArray(d.values) ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+const printable = (hex: string) =>
+  bytes(hex)
+    .filter((b) => b >= 32 && b < 127)
+    .map((b) => String.fromCharCode(b))
+    .join('')
+    .trim();
+
+/** One identification value of the unit the adapter points at, or null. */
+async function ident(raw: ObdRaw, id: string): Promise<string | null> {
+  const data = payload(await ask(raw, `22${id}`));
+  await sleep(80);
+  return data && data.startsWith(`62${id}`) && /[1-9A-F]/.test(data.slice(6)) ? data.slice(6) : null;
+}
+
+/**
+ * The whole check, read-only and with the car parked (see the top of this file):
+ * the 12 V battery, the standard values of the unit that reports the battery %,
+ * then each unit that answers the standard question is asked for its name, its
+ * versions and its fault codes. A unit that does not give its name is left alone.
+ */
+export async function diagnose(onStep?: (step: string) => void): Promise<Diagnosis> {
+  const result = await session('Diagnostics', async (raw) => {
+    needUnit(raw);
+    const own = raw.unit!;
+    if (!/^7E[0-7]$/.test(own)) throw new ScanStop('This car answers in a way the check does not know. Nothing was asked.');
+    onStep?.('12 V battery');
+    const m = (await adapter(raw, 'ATRV')).match(/(\d+\.\d+)\s*V/i);
+    const volts = m ? parseFloat(m[1]) : null;
+
+    onStep?.('Live values');
+    await adapter(raw, `ATSH${own}`);
+    const values = await stdValues(raw);
+
+    onStep?.('Control units');
+    await adapter(raw, 'ATH1');
+    await adapter(raw, 'ATSH7DF');
+    const answer = await ask(raw, '0100', 8000);
+    const senders = new Set<string>();
+    for (const t of answer.split(/\s+/)) {
+      const hit = t.match(/^(7E[89A-F])[0-9A-F]{4,}$/);
+      if (hit) senders.add(hit[1]);
+    }
+    await adapter(raw, 'ATH0');
+    const units: DiagUnit[] = [];
+    for (const sender of [...senders].sort()) {
+      const address = (parseInt(sender, 16) - 8).toString(16).toUpperCase();
+      if (scanBlocked()) throw new ScanStop(scanBlocked()!);
+      await adapter(raw, `ATSH${address}`);
+      await sleep(80);
+      const nameHex = await ident(raw, 'F197');
+      const unit: DiagUnit = {
+        address,
+        name: nameHex ? printable(nameHex) || null : null,
+        current: address === own,
+        part: null,
+        software: null,
+        hardware: null,
+        built: null,
+        codes: null,
+      };
+      // a unit that does not even give its name is not asked anything else
+      if (nameHex || address === own) {
+        onStep?.(unit.name ? `Control unit ${unit.name}` : 'Control units');
+        const part = await ident(raw, 'F187');
+        const software = await ident(raw, 'F189');
+        const hardware = await ident(raw, 'F193');
+        const built = await ident(raw, 'F199');
+        unit.part = part ? printable(part) || null : null;
+        unit.software = software && /^[0-9A-F]{2,8}$/.test(software) ? software : software ? printable(software) || null : null;
+        unit.hardware = hardware && /^[0-9A-F]{2,8}$/.test(hardware) ? hardware : hardware ? printable(hardware) || null : null;
+        unit.built = built && /^(19|20)\d{6}$/.test(built) ? `${built.slice(0, 4)}-${built.slice(4, 6)}-${built.slice(6, 8)}` : null;
+        unit.codes = await codes(raw, address);
+      }
+      units.push(unit);
+      note(`unit ${address}: ${unit.name ?? 'no name'}`);
+    }
+    return { at: Date.now(), volts, values, units } as Diagnosis;
+  });
+  await kv.setItem(DIAG_KEY, JSON.stringify(result));
+  return result;
+}
+
+export interface DiagSummary {
+  /** codes failing right now */
+  active: string[];
+  /** codes only remembered */
+  stored: string[];
+  /** units that would not say whether they hold codes */
+  unchecked: number;
+  tone: 'ok' | 'warn' | 'bad';
+  /** "No active faults" */
+  headline: string;
+  detail: string;
+}
+
+/** The verdict shown on top of the Diagnostics screens. */
+export function summarize(d: Diagnosis): DiagSummary {
+  const active = new Set<string>();
+  const stored = new Set<string>();
+  let unchecked = 0;
+  for (const u of d.units) {
+    if (!u.codes) continue;
+    if (!u.codes.checked) unchecked++;
+    for (const c of u.codes.active) active.add(c);
+    for (const c of allCodes(u.codes)) if (!u.codes.active.includes(c)) stored.add(c);
+  }
+  const low = d.volts != null && voltageVerdict(d.volts).tone !== 'ok';
+  const a = [...active].sort();
+  const st = [...stored].sort();
+  if (a.length) {
+    return { active: a, stored: st, unchecked, tone: 'bad', headline: `${a.length} active fault${a.length === 1 ? '' : 's'}`, detail: a.join(', ') };
+  }
+  const parts: string[] = [];
+  if (st.length) parts.push(`${st.length} older fault${st.length === 1 ? ' is' : 's are'} stored: ${st.join(', ')}.`);
+  if (low) parts.push('The 12 V battery is low.');
+  if (unchecked) parts.push(`${unchecked} unit${unchecked === 1 ? '' : 's'} would not say.`);
+  return {
+    active: a,
+    stored: st,
+    unchecked,
+    tone: st.length || low ? 'warn' : 'ok',
+    headline: 'No active faults',
+    detail: parts.join(' ') || 'Nothing stored either.',
+  };
 }

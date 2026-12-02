@@ -4,7 +4,10 @@ import { loadAppState, loadCarSettings, loadPrefs, savePrefs } from './storage';
 import { destinationRemainingKm, rangeFor } from './trackCore';
 import { estimateArrival, loadRecentPlaces, rememberPlace } from './maps';
 import { connectObd, disconnectObd, getObd, obdEnabled } from './obd';
+import { diagnose, lastDiagnosis, scanBlocked, summarize, voltageVerdict, type Diagnosis } from './carScan';
 import {
+  carDiagDone,
+  takeCarDiag,
   bubbleAllowed,
   carScreenAvailable,
   hideBubble,
@@ -33,6 +36,54 @@ let busy = false;
 let recents: CarState['recents'] = [];
 let recentsAt = 0;
 let speedBand = 0;
+let diagNote = '';
+let diagBusy = false;
+
+/** The last check of the car as lines for the car's Diagnostics screen: the most important first. */
+function diagRows(d: Diagnosis, batteryPct: number, live: boolean): NonNullable<CarState['diag']>['rows'] {
+  const rows: NonNullable<CarState['diag']>['rows'] = [];
+  const sum = summarize(d);
+  if (sum.active.length) {
+    rows.push({ title: 'Fault codes', text: `${sum.active.length} active: ${sum.active.join(', ')}`, tone: 'bad' });
+  } else if (sum.stored.length) {
+    rows.push({ title: 'Fault codes', text: `${sum.stored.length} stored, none active · ${sum.stored.join(', ')}`, tone: 'warn' });
+  } else {
+    rows.push({ title: 'Fault codes', text: sum.unchecked ? 'None found' : 'None', tone: 'ok' });
+  }
+  if (d.volts != null) {
+    const v = voltageVerdict(d.volts);
+    rows.push({ title: '12 V battery', text: `${d.volts.toFixed(1)} V · ${v.text.replace(/\.$/, '')}`, tone: v.tone });
+  }
+  rows.push({ title: 'Drive battery', text: `${Math.round(batteryPct)}% · ${live ? 'live from the car' : 'estimated'}`, tone: '' });
+  const coolant = d.values.find((v) => v.pid === '05')?.value;
+  const outside = d.values.find((v) => v.pid === '46')?.value;
+  const temps = [coolant ? `Coolant ${coolant}` : '', outside ? `outside ${outside}` : ''].filter(Boolean).join(' · ');
+  if (temps) rows.push({ title: 'Temperatures at the last check', text: temps, tone: '' });
+  if (d.units.length) rows.push({ title: 'Control units', text: `${d.units.length} answering`, tone: '' });
+  return rows;
+}
+
+/** "Check now" on the car screen: run the check when the car is parked, or leave a line saying why not. */
+function carAskedForCheck() {
+  if (diagBusy) return;
+  const blocked = scanBlocked();
+  if (blocked) {
+    diagNote = blocked;
+    carDiagDone();
+    return;
+  }
+  diagBusy = true;
+  diagNote = '';
+  diagnose()
+    .catch((e: any) => {
+      diagNote = e?.message ?? 'The check did not finish.';
+    })
+    .finally(() => {
+      diagBusy = false;
+      carDiagDone();
+      sync(true);
+    });
+}
 
 /**
  * Speed band for the background of the car picture. A band is only left once
@@ -98,6 +149,8 @@ async function sync(force = false) {
     const obdWant = takeCarObd();
     if (obdWant === 'off') disconnectObd();
     else if (obdWant === 'on' && (await obdEnabled())) connectObd().catch(() => {});
+    if (takeCarDiag()) carAskedForCheck();
+    const lastDiag = await lastDiagnosis().catch(() => null);
     if (now - recentsAt > 60000) {
       recents = (await loadRecentPlaces()).slice(0, 6);
       recentsAt = now;
@@ -160,6 +213,7 @@ async function sync(force = false) {
         fixTs: fix ? fix.ts : null,
         planConsumption: plan,
         dest,
+        diag: null,
         ...shared,
       };
     } else {
@@ -180,9 +234,14 @@ async function sync(force = false) {
         fixTs: null,
         planConsumption: app.consumption,
         dest: null,
+        diag: null,
         ...shared,
       };
     }
+    state.diag =
+      lastDiag || diagNote
+        ? { at: lastDiag?.at ?? 0, note: diagNote, rows: lastDiag ? diagRows(lastDiag, state.battery, state.obd) : [] }
+        : null;
     // the position moves all the time: only write when something the car shows has changed
     const key = [
       Math.round(state.battery),
@@ -205,6 +264,7 @@ async function sync(force = false) {
       state.obdStatus,
       state.obdSetUp,
       state.picSize,
+      state.diag ? `${state.diag.at}|${state.diag.note}|${state.diag.rows.map((r) => r.text).join(';')}` : '',
     ].join('|');
     if (key === lastKey) return;
     lastKey = key;

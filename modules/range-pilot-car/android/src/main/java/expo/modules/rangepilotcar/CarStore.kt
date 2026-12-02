@@ -13,6 +13,14 @@ class DestInfo(
   val status: String
 )
 
+/** One line of the Diagnostics screen, written by the phone app. */
+class DiagRow(
+  val title: String,
+  val text: String,
+  /** "ok" | "warn" | "bad" | "" */
+  val tone: String
+)
+
 /** What the phone app last told us about the car. */
 class CarState(
   val battery: Double,
@@ -46,7 +54,13 @@ class CarState(
   /** an adapter has been connected before, so it can be switched on from the car */
   val obdSetUp: Boolean,
   /** side of the car picture in dp as chosen in Settings; 0 = fitted to the car screen */
-  val picSize: Int
+  val picSize: Int,
+  /** the last check of the car, as lines for the Diagnostics screen (empty: no check yet) */
+  val diagRows: List<DiagRow>,
+  /** when that check ran (ms), 0 without one */
+  val diagAt: Long,
+  /** why a check asked for on the car screen did not run, or "" */
+  val diagNote: String
 )
 
 object CarStore {
@@ -57,6 +71,9 @@ object CarStore {
   private const val KEY_OBD = "pending_obd"
   private const val OBD_WAIT_MS = 60_000L
   private const val KEY_DISPLAY = "car_display"
+  private const val KEY_DIAG = "pending_diag"
+  private const val KEY_DIAG_TAKEN = "pending_diag_taken"
+  private const val DIAG_WAIT_MS = 120_000L
 
   /** The car screen as last seen ("1707 x 960 dp, 160 dpi, picture 730 dp"), for the Settings screen. */
   fun carDisplay(context: Context): String {
@@ -121,6 +138,17 @@ object CarStore {
           if (place != null) recents.add(place)
         }
       }
+      val diagRows = ArrayList<DiagRow>()
+      val diag = o.optJSONObject("diag")
+      val rows = diag?.optJSONArray("rows")
+      if (rows != null) {
+        for (i in 0 until rows.length()) {
+          val r = rows.optJSONObject(i) ?: continue
+          val title = r.optString("title", "").trim()
+          val text = r.optString("text", "").trim()
+          if (title.isNotEmpty() && text.isNotEmpty()) diagRows.add(DiagRow(title, text, r.optString("tone", "")))
+        }
+      }
       val d = o.optJSONObject("dest")
       val destPlace = place(d)
       val dest = if (d != null && destPlace != null) {
@@ -156,7 +184,10 @@ object CarStore {
         charging = o.optBoolean("charging", false),
         obdStatus = o.optString("obdStatus", if (o.optBoolean("obd", false)) "connected" else "off"),
         obdSetUp = o.optBoolean("obdSetUp", false),
-        picSize = Math.max(0, Math.min(1600, o.optInt("picSize", 0)))
+        picSize = Math.max(0, Math.min(1600, o.optInt("picSize", 0))),
+        diagRows = diagRows,
+        diagAt = diag?.optLong("at", 0L) ?: 0L,
+        diagNote = diag?.optString("note", "") ?: ""
       )
     } catch (e: Exception) {
       null
@@ -214,6 +245,33 @@ object CarStore {
       .edit()
       .putString(KEY_OBD, if (value.isEmpty()) "" else value + "|" + System.currentTimeMillis())
       .apply()
+  }
+
+  // ---- "Check now" tapped on the Diagnostics screen, for the app to pick up ----
+
+  /** A check was asked for on the car screen and the app has not answered yet (dropped after two minutes). */
+  fun pendingDiag(context: Context): Boolean {
+    val at = context.applicationContext
+      .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      .getLong(KEY_DIAG, 0L)
+    return at > 0L && Math.abs(System.currentTimeMillis() - at) < DIAG_WAIT_MS
+  }
+
+  fun setPendingDiag(context: Context, on: Boolean) {
+    context.applicationContext
+      .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putLong(KEY_DIAG, if (on) System.currentTimeMillis() else 0L)
+      .apply()
+  }
+
+  /** True once per tap: the app runs the check (or says why not) and calls [setPendingDiag] false when done. */
+  fun takeDiagRequest(context: Context): Boolean {
+    val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val at = prefs.getLong(KEY_DIAG, 0L)
+    if (at <= 0L || prefs.getLong(KEY_DIAG_TAKEN, 0L) == at) return false
+    prefs.edit().putLong(KEY_DIAG_TAKEN, at).apply()
+    return Math.abs(System.currentTimeMillis() - at) < DIAG_WAIT_MS
   }
 
   fun takePendingObd(context: Context): String {
