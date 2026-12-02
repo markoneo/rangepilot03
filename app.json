@@ -73,8 +73,7 @@
         }
       ],
       "expo-live-activity",
-      "./plugins/withMapboxNavIos",
-      "./plugins/withAndroidMinify"
+      "./plugins/withMapboxNavIos"
     ],
     "experiments": {
       "typedRoutes": true
