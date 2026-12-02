@@ -81,6 +81,8 @@ export interface TripState {
    * car's % moves over distance, so hills and regeneration are included.
    */
   obd?: { live: boolean; samples: { km: number; soc: number; low?: number }[] };
+  /** the car's battery % fell unusually fast: where, how much over which distance, and whether the driver has seen it */
+  fastDrop?: { km: number; at: number; pct: number; overKm: number; seen: boolean } | null;
   /** latest outside temperature (°C) */
   outsideTempC?: number | null;
   /** speed-aware consumption model (absent on drives started by older versions) */
@@ -563,6 +565,8 @@ export interface Snapshot {
   /** kWh/100 km the car really used over the last km (OBD only); null until there is enough distance */
   recentConsumption: number | null;
   recentKm: number | null;
+  /** the battery fell unusually fast a moment ago and the driver has not seen the warning yet */
+  fastDrop: { pct: number; overKm: number } | null;
   measuredConsumption: number | null;
   learnConfidence: 'none' | 'low' | 'medium' | 'high';
   outsideTempC: number | null;
@@ -647,6 +651,17 @@ function obdPlanning(s: TripState, base: number): { cons: number; km: number } |
 const STAND_CHARGE_PCT = 1;
 const STAND_KM = 0.5;
 
+/**
+ * "The battery is dropping fast": 1 % in less than 1.5 km. The car reports its
+ * % in steps of about 0.4, so one percent alone would trip on a single coarse
+ * step; the same rate is measured over two percent instead (2 % within 3 km).
+ * That is about 37 kWh/100 km or more, held for a few km.
+ */
+const FAST_DROP_PCT = 2;
+const FAST_DROP_KM = 3;
+/** after a warning, the next one comes no sooner than this many km later */
+const FAST_DROP_AGAIN_KM = 5;
+
 /** A battery % read from the car. No learning by speed here: the car is the truth. */
 export function obdBattery(s: TripState, value: number, now: number) {
   const m = ensureSpeedModel(s);
@@ -675,12 +690,32 @@ export function obdBattery(s: TripState, value: number, now: number) {
     tail.low = Math.min(tail.low ?? tail.soc, v);
     tail.soc = v;
   }
+  // Dropping fast? The nearest earlier reading that was FAST_DROP_PCT higher tells over
+  // which distance the battery lost that much. Not judged while standing (heating at a
+  // standstill) or without GPS (the km are missing then, not the range).
+  if (s.phase === 'driving' && !gpsOut) {
+    for (let i = obd.samples.length - 1; i >= 0; i--) {
+      const over = s.distanceKm - obd.samples[i].km;
+      if (over > FAST_DROP_KM) break;
+      if (obd.samples[i].soc - v >= FAST_DROP_PCT) {
+        if (over >= 0.3 && (!s.fastDrop || s.distanceKm - s.fastDrop.km >= FAST_DROP_AGAIN_KM)) {
+          s.fastDrop = { km: s.distanceKm, at: now, pct: obd.samples[i].soc - v, overKm: over, seen: false };
+        }
+        break;
+      }
+    }
+  }
   // keep about the last 60 km
   while (obd.samples.length > 2 && s.distanceKm - obd.samples[1].km > 60) obd.samples.shift();
   s.batteryAnchor = v;
   s.batteryAnchorDistance = s.distanceKm;
   m.curveKwhSinceAnchor = 0;
   s.updatedAt = now;
+}
+
+/** The driver has seen the fast-drop warning. */
+export function ackFastDrop(s: TripState) {
+  if (s.fastDrop) s.fastDrop.seen = true;
 }
 
 export function setObdLive(s: TripState, live: boolean) {
@@ -780,6 +815,10 @@ export function snapshot(s: TripState, now: number): Snapshot {
     flatConsumption,
     recentConsumption,
     recentKm,
+    fastDrop:
+      s.fastDrop && !s.fastDrop.seen && s.distanceKm - s.fastDrop.km < 10
+        ? { pct: s.fastDrop.pct, overKm: s.fastDrop.overKm }
+        : null,
     measuredConsumption: s.measuredConsumption,
     learnConfidence:
       s.measuredConsumption == null || s.measuredUsedPct == null

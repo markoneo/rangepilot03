@@ -30,6 +30,8 @@ class CarState(
   val consumption: Double,
   /** km per 10 % of battery as the phone shows it; 0 when the app did not say */
   val per10Km: Double,
+  /** "battery dropping fast" warning from the phone app, or "" */
+  val alert: String,
   val capacityKwh: Double,
   val driving: Boolean,
   /** reserve in % (0 = off) */
@@ -155,6 +157,7 @@ object CarStore {
         rangeKm = o.optDouble("rangeKm", 0.0),
         consumption = consumption,
         per10Km = o.optDouble("per10Km", 0.0),
+        alert = o.optString("alert", ""),
         capacityKwh = capacity,
         driving = o.optBoolean("driving", false),
         reserve = o.optInt("reserve", 0),

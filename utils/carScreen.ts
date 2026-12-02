@@ -203,6 +203,9 @@ async function sync(force = false) {
         usable: snap.usableBattery,
         rangeKm: Math.max(0, snap.rangeKm),
         consumption: snap.recentConsumption ?? snap.consumption,
+        alert: snap.fastDrop
+          ? `${snap.fastDrop.pct.toFixed(1)}% in the last ${snap.fastDrop.overKm.toFixed(1)} km`
+          : '',
         // km per 10 % as the phone's drive screen shows it: from the consumption the range is calculated with
         per10Km: snap.consumption > 0 ? (trip.batteryCapacity * 0.1 * 100) / snap.consumption : 0,
         capacityKwh: trip.batteryCapacity,
@@ -227,6 +230,7 @@ async function sync(force = false) {
         rangeKm: rangeFor(car.batteryCapacity, app.batteryPercentage, app.consumption, reserve),
         consumption: app.consumption,
         per10Km: app.consumption > 0 ? (car.batteryCapacity * 0.1 * 100) / app.consumption : 0,
+        alert: '',
         capacityKwh: car.batteryCapacity,
         driving: false,
         reserve,
@@ -251,6 +255,7 @@ async function sync(force = false) {
       Math.round(state.rangeKm),
       state.consumption.toFixed(1),
       Math.round(state.per10Km),
+      state.alert,
       state.capacityKwh,
       state.driving,
       state.reserve,

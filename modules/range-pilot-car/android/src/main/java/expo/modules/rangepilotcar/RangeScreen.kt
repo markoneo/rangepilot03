@@ -71,7 +71,7 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
   private fun key(s: CarState?): String {
     if (s == null) return "none"
     return Math.round(s.battery).toString() + "|" + Math.round(s.rangeKm) + "|" +
-      String.format(Locale.US, "%.1f", s.consumption) + "|" + Math.round(s.per10Km) + "|" + Math.round(s.usable) + "|" + s.driving +
+      String.format(Locale.US, "%.1f", s.consumption) + "|" + Math.round(s.per10Km) + "|" + s.alert + "|" + Math.round(s.usable) + "|" + s.driving +
       "|" + s.reserve + "|" + s.obd + "|" + CarStore.pendingReserve(carContext) +
       "|" + (s.dest?.place?.name ?: "") + "|" + Math.round(s.dest?.arrivalPct ?: 0.0) + "|" + (s.dest?.status ?: "") +
       "|" + Math.round(s.dest?.remainingKm ?: 0.0) +
@@ -105,6 +105,19 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
       val to = state.dest
       val showTo = to != null && !CarStore.pendingDestination(carContext).contains("\"clear\"")
 
+      // The battery is falling much faster than the range allows for: first line, in red, and said once
+      if (state.alert.isNotEmpty()) {
+        val text = state.alert + " · slow down, find a charger"
+        val line = SpannableString(text)
+        line.setSpan(ForegroundCarColorSpan.create(CarColor.RED), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        pane.addRow(Row.Builder().setTitle("Battery dropping fast").addText(line).build())
+        if (toastedAlert != state.alert) {
+          toastedAlert = state.alert
+          CarToast.makeText(carContext, "Battery dropping fast: " + state.alert, CarToast.LENGTH_LONG).show()
+        }
+      } else {
+        toastedAlert = ""
+      }
       // The numbers are the car's own text rows; the picture beside them is the battery ring.
       val toText = if (reserve > 0) "to $reserve% reserve" else "to 0%"
       pane.addRow(
@@ -200,6 +213,7 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
   }
 
   private var diagIcon: CarIcon? = null
+  private var toastedAlert = ""
 
   private fun diagAction(): Action {
     val icon = diagIcon ?: CarIcon.Builder(IconCompat.createWithBitmap(DashImage.pulseIcon())).build().also { diagIcon = it }

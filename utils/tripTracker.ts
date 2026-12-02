@@ -12,6 +12,7 @@ import {
   applyFix,
   correctBattery,
   obdBattery,
+  ackFastDrop as coreAckFastDrop,
   setObdLive as coreSetObdLive,
   fallbackRoadKm,
   finalConsumption,
@@ -314,6 +315,16 @@ export function setObdBattery(value: number) {
   return run(async () => {
     if (!state) return;
     obdBattery(state, value, Date.now());
+    await persist(true);
+    notify();
+  });
+}
+
+/** The driver has seen the "battery dropping fast" warning. */
+export function ackFastDrop() {
+  return run(async () => {
+    if (!state?.fastDrop || state.fastDrop.seen) return;
+    coreAckFastDrop(state);
     await persist(true);
     notify();
   });

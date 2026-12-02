@@ -17,6 +17,8 @@ export interface CarState {
   consumption: number;
   /** km per 10 % of battery, as the phone shows it */
   per10Km: number;
+  /** "battery dropping fast" warning to show on the car screen, or "" */
+  alert: string;
   capacityKwh: number;
   /** a drive is running */
   driving: boolean;
@@ -82,6 +84,7 @@ const native =
         takeDestination?(): string;
         takeObd?(): string;
         takeDiag?(): boolean;
+        alarm?(): void;
         diagDone?(): void;
         bubbleAllowed?(): boolean;
         openBubblePermission?(): void;
@@ -122,6 +125,13 @@ export function takeCarDestination(): CarDestination | null {
   } catch {
     return null;
   }
+}
+
+/** Sound the alarm tone (three long beeps on the media channel). Android only; nothing happens elsewhere. */
+export function carAlarm(): void {
+  try {
+    native?.alarm?.();
+  } catch {}
 }
 
 /** "Check now" was tapped on the car's Diagnostics screen since the last call. */
