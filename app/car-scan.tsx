@@ -3,6 +3,7 @@ import { Alert, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View }
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
+import { shareText } from '@/utils/shareText';
 import { C, F } from '@/constants/theme';
 import { Card, Label } from '@/components/ui';
 import { useObd } from '@/hooks/useObd';
@@ -51,25 +52,8 @@ function confirm(title: string, text: string, yes: string): Promise<boolean> {
   });
 }
 
-async function share(text: string) {
-  const name = `range-pilot-car-scan-${new Date().toISOString().slice(0, 10)}.txt`;
-  if (Platform.OS === 'web') {
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-    return;
-  }
-  const FileSystem = await import('expo-file-system/legacy');
-  const Sharing = await import('expo-sharing');
-  const uri = `${FileSystem.cacheDirectory}${name}`;
-  await FileSystem.writeAsStringAsync(uri, text);
-  await Sharing.shareAsync(uri, { mimeType: 'text/plain', dialogTitle: 'Send the car data scan' });
-}
+const share = (text: string) =>
+  shareText(`range-pilot-car-scan-${new Date().toISOString().slice(0, 10)}.txt`, text, 'Send the car data scan');
 
 const TONE = { ok: C.green, warn: C.amber, bad: C.red };
 export default function CarScanScreen() {

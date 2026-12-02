@@ -7,6 +7,7 @@ import { C, F } from '@/constants/theme';
 import { Card, Label } from '@/components/ui';
 import { useObd } from '@/hooks/useObd';
 import { ObdPicker } from '@/components/ObdPicker';
+import { ObdCarReport } from '@/components/ObdCarReport';
 import { connectObd, disconnectObd, obdOwnPicker } from '@/utils/obd';
 import { refreshCarScreen } from '@/utils/carScreen';
 import {
@@ -159,6 +160,7 @@ export default function DiagnosticsScreen() {
         )}
         {obd.status === 'connected' && blocked && <Text style={styles.note}>{blocked}</Text>}
         {obd.error && !linked && <Text style={styles.error}>{obd.error}</Text>}
+        <ObdCarReport />
         {error && <Text style={styles.error}>{error}</Text>}
 
         {diag && (

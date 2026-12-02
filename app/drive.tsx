@@ -20,6 +20,7 @@ import { COLD_LIMIT_C, coldNoteSeenToday, markColdNoteSeen } from '@/utils/weath
 import { ColdChip, COLD_BLUE } from '@/components/ColdChip';
 import { ChargeSheet } from '@/components/ChargeSheet';
 import { Popup } from '@/components/Popup';
+import { ObdCarReport } from '@/components/ObdCarReport';
 import { loadCharges } from '@/utils/charges';
 import { buildProfile, suggest, styleOf, seasonOf, STYLES, type Profile } from '@/utils/learnedProfile';
 import { ArrivalCard, DestinationSheet } from '@/components/destination';
@@ -622,6 +623,7 @@ export default function DriveScreen() {
           </TouchableOpacity>
         </View>
         {obd.error && obd.status !== 'connected' ? <Text style={styles.obdError}>{obd.error}</Text> : null}
+        <ObdCarReport />
 
         <View style={styles.perTen}>
           <Text style={styles.perTenValue}>{kmPer10.toFixed(0)} km</Text>

@@ -118,6 +118,47 @@ function parseSoc(answer: string): number | null {
   return best == null ? null : Math.round(best * 10) / 10;
 }
 
+const CAR_REPORT_KEY = 'ev_obd_car_report';
+
+/** What a car answered that gave no battery %: for the driver to send in. Null when there is none. */
+export async function obdCarReport(): Promise<string | null> {
+  return (await kv.getItem(CAR_REPORT_KEY)) || null;
+}
+
+/**
+ * The car gave no battery %. Before letting go, ask it the standard questions
+ * every OBD reader may ask of any car (service 01, to all units at once): which
+ * values it offers, its fuel type, the control unit voltage. Nothing else is
+ * sent, and no single control unit is addressed. Kept as a text report.
+ */
+async function reportSilentCar(name: string | null, tried: string[]) {
+  const lines: string[] = [];
+  const ask = async (c: string, timeoutMs = 6000) => {
+    try {
+      lines.push(`> ${c}  < ${await cmd(c, timeoutMs)}`);
+    } catch (e: any) {
+      lines.push(`> ${c}  ! ${e?.message ?? 'no answer'}`);
+    }
+  };
+  try {
+    await cmd('ATH1');
+    await ask('ATDPN');
+    await ask('ATRV');
+    for (const pid of ['0100', '0120', '0140', '0160', '0151', '0142', '015B']) await ask(pid, 8000);
+    await cmd('ATH0');
+  } catch {}
+  const text = [
+    'Range Pilot car report',
+    new Date().toISOString(),
+    `Adapter: ${name ?? 'unknown'}`,
+    'The car gave no battery % (standard value 5B).',
+    '',
+    ...tried.map((a, i) => `> 015B (try ${i + 1})  < ${a}`),
+    ...lines,
+  ].join('\n');
+  await kv.setItem(CAR_REPORT_KEY, text).catch(() => {});
+}
+
 async function open(next: ObdLink, again = false) {
   link = next;
   set({ status: 'connecting', name: next.name, error: null });
@@ -135,9 +176,11 @@ async function open(next: ObdLink, again = false) {
   await cmd('ATSP0');
   // first request also lets the adapter find the car's protocol
   let first = await cmd('015B', 15000);
+  const tried = [first];
   let soc = parseSoc(first);
   if (soc == null) {
     first = await cmd('015B', 8000);
+    tried.push(first);
     soc = parseSoc(first);
   }
   // from here on, talk only to the unit that reports the battery
@@ -148,6 +191,7 @@ async function open(next: ObdLink, again = false) {
   // reconnecting to a car that answered before: one silent try is not a verdict
   if (soc == null && again) throw new Error('no answer');
   if (soc == null) {
+    await reportSilentCar(next.name, tried);
     set({ status: 'unsupported-car', error: 'This car does not report its battery % over OBD.' });
     wanted = false;
     next.close();
@@ -155,6 +199,7 @@ async function open(next: ObdLink, again = false) {
     return;
   }
   fails = 0;
+  await kv.removeItem(CAR_REPORT_KEY).catch(() => {});
   await kv.setItem(ENABLED_KEY, '1');
   gotSoc(soc);
   set({ status: 'connected' });

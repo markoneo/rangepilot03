@@ -20,6 +20,7 @@ import {
 import { rangeFor } from '@/utils/trackCore';
 import * as Trip from '@/utils/tripTracker';
 import { Navigation, Clock, ChartLine as LineChart, ChevronRight, Radio, Settings as SettingsIcon } from 'lucide-react-native';
+import { ObdCarReport } from '@/components/ObdCarReport';
 import { C, F, batteryColor, fmtMoney } from '@/constants/theme';
 import { Card, NumberSheet } from '@/components/ui';
 import { ArrivalCard, DestinationSheet } from '@/components/destination';
@@ -576,6 +577,7 @@ export default function HomeScreen() {
           )}
         </View>
 
+        <ObdCarReport />
         <ObdPicker visible={obdPicker} onClose={() => setObdPicker(false)} />
 
         {/* This week */}
