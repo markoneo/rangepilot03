@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   Platform,
   Alert,
   Linking,
+  Pressable,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +33,16 @@ const RESERVES = [0, 5, 10, 15, 20];
 
 export default function SettingsScreen() {
   const router = useRouter();
+  // five quick taps on the title open the car data scan (see the header)
+  const taps = useRef<number[]>([]);
+  const titleTap = () => {
+    const now = Date.now();
+    taps.current = [...taps.current.filter((t) => now - t < 2500), now];
+    if (taps.current.length >= 5) {
+      taps.current = [];
+      router.push('/car-scan');
+    }
+  };
   const insets = useSafeAreaInsets();
 
   const [carName, setCarName] = useState('');
@@ -133,7 +144,17 @@ export default function SettingsScreen() {
           ) : (
             <View style={styles.back} />
           )}
-          <Text style={styles.title}>{isFirstRun ? 'Your car' : 'Settings'}</Text>
+          {/* holding the title, or tapping it five times, opens the car data scan: a test tool not meant for every user */}
+          <Pressable
+            onLongPress={isFirstRun ? undefined : () => router.push('/car-scan')}
+            delayLongPress={800}
+            onPress={isFirstRun ? undefined : titleTap}
+            hitSlop={12}
+          >
+            <Text style={styles.title} selectable={false}>
+              {isFirstRun ? 'Your car' : 'Settings'}
+            </Text>
+          </Pressable>
           <View style={styles.back} />
         </View>
         {isFirstRun && (
