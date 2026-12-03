@@ -159,6 +159,149 @@ async function reportSilentCar(name: string | null, tried: string[]) {
   await kv.setItem(CAR_REPORT_KEY, text).catch(() => {});
 }
 
+/** A second look at a car that gave no battery %: is one running, and how far is it. */
+let probing = false;
+
+const PROBE_TROUBLE = /CAN ERROR|BUS ERROR|BUS BUSY|BUS INIT|FB ERROR|LV RESET|UNABLE TO CONNECT|ACT ALERT/;
+/** Identification (name, part, software, supplier), then the two ranges cars of this family keep live values in. */
+const PROBE_IDS = ['F197', 'F187', 'F189', 'F18A'];
+const PROBE_BLOCKS = ['01', '02'];
+
+/**
+ * For a car that gave no battery %: asks the units that answered the standard
+ * question for their manufacturer values, so the battery % can be found there.
+ *
+ * Read only. Every request is "read data by identifier" (22 xxxx) or a
+ * standard OBD read (01, 03, 07). No session is opened, nothing is written,
+ * cleared, reset or switched. Only units that answer the standard broadcast
+ * question are asked, one at a time; a unit that refuses this kind of request
+ * is left alone at once. The car's serial number (F190) is not asked.
+ * Started by the driver, with the car parked. The result is added to the car
+ * report.
+ */
+export async function probeSilentCar(onProgress: (pct: number) => void, shouldStop: () => boolean): Promise<void> {
+  if (probing) return;
+  if (state.status !== 'unsupported-car') throw new Error('Connect the adapter first.');
+  if (Trip.getTrip()) throw new Error('Finish the drive first. The scan only runs with the car parked.');
+  probing = true;
+  wanted = false;
+  const lines: string[] = ['', '--- Scan of the car (read only) ---', new Date().toISOString()];
+  let gone = false;
+  let mine: ObdLink | null = null;
+  const send = async (c: string, timeoutMs = 4000) => {
+    if (gone) throw new Error('The adapter disconnected.');
+    const a = await cmd(c, timeoutMs);
+    if (PROBE_TROUBLE.test(a)) throw new Error(`The adapter reported "${a}". The scan was stopped.`);
+    return a;
+  };
+  const units = (answer: string) => {
+    const out = new Set<string>();
+    for (const t of answer.split(/\s+/)) {
+      const m = t.match(/^(7E[89A-F])[0-9A-F]{2}41/);
+      if (m) out.add((parseInt(m[1], 16) - 8).toString(16).toUpperCase());
+    }
+    return [...out].sort();
+  };
+  try {
+    mine = await connectKnown();
+    if (!mine) throw new Error('The adapter was not found. Plug it in and try again.');
+    link = mine;
+    mine.onData((text) => {
+      buffer += text;
+    });
+    mine.onDisconnect(() => {
+      gone = true;
+    });
+    await send('ATZ', 8000);
+    for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH1', 'ATAT1', 'ATSP0']) await send(c);
+    const first = await send('0100', 15000);
+    lines.push(`> 0100  < ${first}`);
+    const found = units(first);
+    lines.push(`units that answered: ${found.join(', ') || 'none'}`);
+    const before = [await send('03', 6000), await send('07', 6000)];
+    lines.push(`> 03  < ${before[0]}`, `> 07  < ${before[1]}`);
+
+    const total = found.length * (PROBE_IDS.length + PROBE_BLOCKS.length * 256) || 1;
+    let asked = 0;
+    for (const unit of found) {
+      if (shouldStop()) break;
+      await send('ATH0');
+      await send(`ATSH${unit}`);
+      lines.push('', `unit ${unit}`);
+      let refused = 0;
+      let left = false;
+      const one = async (id: string, always: boolean) => {
+        const a = await send(`22${id}`);
+        asked++;
+        const flat = a.replace(/\s/g, '');
+        if (flat.includes('7F2211')) refused++;
+        else if (!flat.includes('7F22')) refused = 0;
+        // answers are kept; "no data" and "not in this unit" (7F2231) are only counted
+        const hit = /62[0-9A-F]{4}/.test(flat);
+        if (hit || always) lines.push(`> 22${id}  < ${a}`);
+        return hit ? 'hit' : flat.includes('7F22') ? 'no' : 'quiet';
+      };
+      for (const id of PROBE_IDS) {
+        await one(id, true);
+        await sleep(70);
+        if (refused >= 3) break;
+      }
+      for (const block of PROBE_BLOCKS) {
+        if (refused >= 3 || shouldStop()) break;
+        let hits = 0;
+        let no = 0;
+        let quiet = 0;
+        for (let i = 0; i < 256; i++) {
+          if (shouldStop() || Trip.getTrip()) break;
+          const r = await one(block + i.toString(16).toUpperCase().padStart(2, '0'), false);
+          if (r === 'hit') hits++;
+          else if (r === 'no') no++;
+          else quiet++;
+          if (refused >= 3) break;
+          if (i % 8 === 0) onProgress(Math.min(99, Math.round((asked / total) * 100)));
+          await sleep(70);
+        }
+        lines.push(`block ${block}xx: ${hits} answered, ${no} refused, ${quiet} silent`);
+        // still there? the same standard question as at the start
+        await send('ATH1');
+        await send('ATSH7DF');
+        const alive = units(await send('0100', 8000));
+        if (!alive.length) {
+          lines.push('The car stopped answering. The scan was stopped.');
+          left = true;
+          break;
+        }
+        await send('ATH0');
+        await send(`ATSH${unit}`);
+      }
+      if (refused >= 3) lines.push('This unit does not answer this kind of request. It was left alone.');
+      asked = (found.indexOf(unit) + 1) * (PROBE_IDS.length + PROBE_BLOCKS.length * 256);
+      if (left) break;
+    }
+    await send('ATH1');
+    await send('ATSH7DF');
+    const after = [await send('03', 6000), await send('07', 6000)];
+    lines.push('', `> 03  < ${after[0]}`, `> 07  < ${after[1]}`);
+    lines.push(after[0] === before[0] && after[1] === before[1] ? 'fault codes: unchanged' : 'fault codes: DIFFERENT from before the scan');
+    if (shouldStop()) lines.push('Stopped by the driver.');
+    await send('ATH0').catch(() => {});
+    onProgress(100);
+  } catch (e: any) {
+    lines.push(`!! ${e?.message ?? e}`);
+    throw e;
+  } finally {
+    try {
+      mine?.close();
+    } catch {}
+    link = null;
+    probing = false;
+    const old = (await kv.getItem(CAR_REPORT_KEY).catch(() => null)) || 'Range Pilot car report';
+    // one scan section at a time: a new scan replaces the old one
+    const head = old.split('\n--- Scan of the car')[0].trimEnd();
+    await kv.setItem(CAR_REPORT_KEY, [head, ...lines].join('\n')).catch(() => {});
+  }
+}
+
 async function open(next: ObdLink, again = false) {
   link = next;
   set({ status: 'connecting', name: next.name, error: null });
@@ -404,7 +547,7 @@ AppState.addEventListener('change', (st) => {
  * from a tap); in the native apps pass the id chosen from the app's own list.
  */
 export async function connectObd(id?: string): Promise<void> {
-  if (!obdSupported() || state.status === 'connecting' || state.status === 'connected') return;
+  if (!obdSupported() || probing || state.status === 'connecting' || state.status === 'connected') return;
   wanted = true;
   set({ status: 'connecting', error: null });
   try {
@@ -425,7 +568,7 @@ export async function connectObd(id?: string): Promise<void> {
 
 /** Try to reconnect silently to the adapter used before (no picker). */
 export async function resumeObd(): Promise<void> {
-  if (!(await obdEnabled()) || state.status !== 'off' || wanted) return;
+  if (probing || !(await obdEnabled()) || state.status !== 'off' || wanted) return;
   wanted = true;
   try {
     const next = await connectKnown();
