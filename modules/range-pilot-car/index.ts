@@ -17,6 +17,9 @@ export interface CarState {
   consumption: number;
   /** km per 10 % of battery, as the phone shows it */
   per10Km: number;
+  /** km driven on the drive in progress, and its minutes; 0 when no drive is running */
+  drivenKm: number;
+  drivenMin: number;
   /** "battery dropping fast" warning to show on the car screen, or "" */
   alert: string;
   capacityKwh: number;
