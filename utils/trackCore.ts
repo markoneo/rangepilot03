@@ -652,13 +652,16 @@ const STAND_CHARGE_PCT = 1;
 const STAND_KM = 0.5;
 
 /**
- * "The battery is dropping fast": 1 % in less than 1.5 km. The car reports its
- * % in steps of about 0.4, so one percent alone would trip on a single coarse
- * step; the same rate is measured over two percent instead (2 % within 3 km).
- * That is about 37 kWh/100 km or more, held for a few km.
+ * "The battery is dropping fast": less than 1 km per 1 %, and only when the
+ * battery is below 30 % — higher up there is room to react, and a steep climb
+ * should not raise an alarm. The car reports its % in steps of about 0.4, so
+ * one percent alone would trip on a single coarse step; the same rate is
+ * measured over two percent instead (2 % within 2 km). That is about
+ * 55 kWh/100 km or more, held for a couple of km.
  */
 const FAST_DROP_PCT = 2;
-const FAST_DROP_KM = 3;
+const FAST_DROP_KM = 2;
+const FAST_DROP_BELOW_PCT = 30;
 /** after a warning, the next one comes no sooner than this many km later */
 const FAST_DROP_AGAIN_KM = 5;
 
@@ -693,10 +696,10 @@ export function obdBattery(s: TripState, value: number, now: number) {
   // Dropping fast? The nearest earlier reading that was FAST_DROP_PCT higher tells over
   // which distance the battery lost that much. Not judged while standing (heating at a
   // standstill) or without GPS (the km are missing then, not the range).
-  if (s.phase === 'driving' && !gpsOut) {
+  if (s.phase === 'driving' && !gpsOut && v < FAST_DROP_BELOW_PCT) {
     for (let i = obd.samples.length - 1; i >= 0; i--) {
       const over = s.distanceKm - obd.samples[i].km;
-      if (over > FAST_DROP_KM) break;
+      if (over >= FAST_DROP_KM) break;
       if (obd.samples[i].soc - v >= FAST_DROP_PCT) {
         if (over >= 0.3 && (!s.fastDrop || s.distanceKm - s.fastDrop.km >= FAST_DROP_AGAIN_KM)) {
           s.fastDrop = { km: s.distanceKm, at: now, pct: obd.samples[i].soc - v, overKm: over, seen: false };
