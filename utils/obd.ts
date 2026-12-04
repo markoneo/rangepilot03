@@ -529,6 +529,33 @@ async function retry(now = false) {
   }
 }
 
+/**
+ * With the app in the background Android stops the app's timers, so the
+ * reading every 10 s above no longer comes round: the battery % (and with it
+ * the car screen and the range bubble) stood still until the app was opened
+ * again. A drive keeps delivering GPS fixes in the background, though, and the
+ * app runs for as long as one is being handled. So each fix asks here whether
+ * a reading is due, and the reading is made within that moment.
+ */
+let lastKickAt = 0;
+export async function obdKick(): Promise<void> {
+  if (!wanted) return;
+  const now = Date.now();
+  if (now - lastKickAt < POLL_DRIVING_MS - 1000) return;
+  if (state.status === 'lost') {
+    lastKickAt = now;
+    if (!retrying) retry(true);
+    return;
+  }
+  if (state.status !== 'connected' || busy) return;
+  if (state.at != null && now - state.at < POLL_DRIVING_MS - 1000) return;
+  lastKickAt = now;
+  idleTicks = -1;
+  if (pollTimer) clearTimeout(pollTimer);
+  await poll();
+}
+Trip.onBackgroundFix(obdKick);
+
 // Back on screen: the phone may have paused the app and dropped the adapter.
 // Read the battery right away, or reconnect without waiting for the next try.
 AppState.addEventListener('change', (st) => {
