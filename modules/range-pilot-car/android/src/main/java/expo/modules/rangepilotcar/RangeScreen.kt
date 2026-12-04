@@ -128,11 +128,14 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
         )
       )
       if (to != null && showTo) {
-        val where = to.place.name + " · " + distance(to.remainingKm) + " · " + duration(to.minutes)
-        val color = if (to.arrivalPct <= 0.0) CarColor.RED else if (to.status == "ok") CarColor.GREEN else CarColor.YELLOW
+        // Battery on arrival, minus when it will not reach. No km or time: the navigation shows those.
+        val pct = Math.round(to.arrivalPct)
+        val note = if (pct <= 0) "charge on the way" else if (to.status == "ok") "enough battery" else "tight"
+        val where = to.place.name + " · " + note
+        val color = if (pct <= 0) CarColor.RED else if (to.status == "ok") CarColor.GREEN else CarColor.YELLOW
         val line = SpannableString(where)
         line.setSpan(ForegroundCarColorSpan.create(color), 0, where.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-        val title = if (to.arrivalPct <= 0.0) "Arrival: not enough battery" else "Arrival " + Math.round(to.arrivalPct) + "%"
+        val title = "Arrival " + (if (pct < 0) "\u2212" + (-pct) else pct.toString()) + "%"
         pane.addRow(Row.Builder().setTitle(title).addText(line).build())
       }
       pane.addRow(
