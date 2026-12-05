@@ -117,8 +117,8 @@ export default function NavigateScreen() {
         </View>
       )}
 
-      {/* the car's numbers, under the turn banner */}
-      <View style={[styles.chip, { top: insets.top + 152 }]} pointerEvents="none">
+      {/* the car's numbers, under the turn banner and below the speed-limit sign that sits in that corner */}
+      <View style={[styles.chip, { top: insets.top + 152 + 78 }]} pointerEvents="none">
         <View style={styles.cell}>
           <Text style={[styles.big, { color: ringColor(snap.usableBattery) }]}>{Math.round(snap.rangeKm)}</Text>
           <Text style={styles.unit}>km range</Text>

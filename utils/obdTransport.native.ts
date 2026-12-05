@@ -1,4 +1,5 @@
 import { PermissionsAndroid, Platform } from 'react-native';
+import { requireOptionalNativeModule } from 'expo';
 import { BleManager, type Characteristic, type Device } from 'react-native-ble-plx';
 import { kv } from './kv';
 import type { FoundAdapter, ObdLink } from './obdTransport';
@@ -6,6 +7,12 @@ import type { FoundAdapter, ObdLink } from './obdTransport';
 /**
  * Native (iOS / Android) version of the OBD adapter connection, over
  * Bluetooth LE. Same contract as the web version in obdTransport.ts.
+ *
+ * Android also reaches adapters with classic Bluetooth ("Bluetooth 3.0"),
+ * which never show up in a Bluetooth LE search: the driver pairs the adapter
+ * in the phone's Bluetooth settings, and it is then listed here and opened as
+ * a serial connection (modules/range-pilot-car, RangePilotBtModule). iPhones
+ * cannot talk to these adapters at all.
  */
 
 export type { FoundAdapter, ObdLink };
@@ -110,6 +117,118 @@ function ready(): Promise<void> {
   });
 }
 
+// ---- classic Bluetooth ("3.0") adapters, Android only ----
+
+type BtEvent = { session: number; name?: string; text?: string; error?: string };
+const Bt: {
+  paired(): string;
+  connect(address: string): number;
+  write(text: string): boolean;
+  close(): void;
+  addListener(name: string, cb: (e: BtEvent) => void): { remove(): void };
+} | null = Platform.OS === 'android' ? requireOptionalNativeModule<any>('RangePilotBt') : null;
+
+const CLASSIC = 'spp:';
+/** Names OBD adapters go by. "V-LINK" is the Vgate iCar with Bluetooth 3.0. */
+export const likelyAdapter = (name: string) =>
+  /v-?link|vgate|obd|elm|icar|veepeak|carista|konnwei|viecar|vlinker|scan/i.test(name);
+
+/** Paired classic adapters: by name, or by the kind of device they report (no phone, audio, watch…). */
+function classicPaired(): FoundAdapter[] {
+  if (!Bt) return [];
+  try {
+    const list: { id: string; name: string; serial: boolean }[] = JSON.parse(Bt.paired() || '[]');
+    return list
+      .filter((d) => d.name && (likelyAdapter(d.name) || d.serial))
+      .map((d) => ({ id: CLASSIC + d.id, name: d.name, classic: true }));
+  } catch {
+    return [];
+  }
+}
+
+function openClassic(address: string): Promise<ObdLink> {
+  return new Promise((resolve, reject) => {
+    if (!Bt) {
+      reject(new Error('This adapter is not supported on this phone.'));
+      return;
+    }
+    const bt = Bt;
+    let dataCb: (t: string) => void = () => {};
+    let goneCb: () => void = () => {};
+    let opened = false;
+    let closedByUs = false;
+    let subs: { remove(): void }[] = [];
+    const drop = () => {
+      subs.forEach((s) => s.remove());
+      subs = [];
+    };
+    let session = -1;
+    const timer = setTimeout(() => {
+      if (opened) return;
+      closedByUs = true;
+      drop();
+      try {
+        bt.close();
+      } catch {}
+      reject(new Error('The adapter did not answer. Is it plugged in, and the car switched on?'));
+    }, 20000);
+    subs = [
+      bt.addListener('onOpen', (e) => {
+        if (e.session !== session || opened) return;
+        opened = true;
+        clearTimeout(timer);
+        kv.setItem(DEVICE_KEY, CLASSIC + address).catch(() => {});
+        resolve({
+          name: e.name || 'OBD adapter',
+          async write(text) {
+            if (!bt.write(text)) throw new Error('not connected');
+          },
+          onData(cb) {
+            dataCb = cb;
+          },
+          onDisconnect(cb) {
+            goneCb = cb;
+          },
+          reopen() {
+            closedByUs = true;
+            drop();
+            return openClassic(address);
+          },
+          close() {
+            closedByUs = true;
+            drop();
+            try {
+              bt.close();
+            } catch {}
+          },
+        });
+      }),
+      bt.addListener('onData', (e) => {
+        if (e.session === session && e.text) dataCb(e.text);
+      }),
+      bt.addListener('onClosed', (e) => {
+        if (e.session !== session) return;
+        clearTimeout(timer);
+        drop();
+        if (!opened) {
+          reject(
+            new Error(
+              'Could not connect to the adapter. Check that it is plugged in, the car is on, and no other app (Car Scanner…) is using it.'
+            )
+          );
+        } else if (!closedByUs) goneCb();
+      }),
+    ];
+    try {
+      session = bt.connect(address);
+    } catch (e: any) {
+      clearTimeout(timer);
+      drop();
+      reject(new Error(e?.message ?? 'Could not connect to the adapter.'));
+    }
+  });
+}
+
 /** List nearby adapters. Returns a function that stops the search. */
 export function scanAdapters(onFound: (a: FoundAdapter) => void, onError: (message: string) => void): () => void {
   let stopped = false;
@@ -118,6 +237,8 @@ export function scanAdapters(onFound: (a: FoundAdapter) => void, onError: (messa
       if (!(await androidPermissions())) throw new Error('Bluetooth permission was not given.');
       await ready();
       if (stopped) return;
+      // adapters with classic Bluetooth are not found by the search: they come from the phone's paired devices
+      for (const a of classicPaired()) onFound(a);
       mgr().startDeviceScan(null, null, (error, device) => {
         if (error) {
           onError(error.message);
@@ -140,6 +261,12 @@ export function scanAdapters(onFound: (a: FoundAdapter) => void, onError: (messa
 
 async function openDevice(id: string): Promise<ObdLink> {
   await ready();
+  if (id.startsWith(CLASSIC)) {
+    try {
+      mgr().stopDeviceScan();
+    } catch {}
+    return openClassic(id.slice(CLASSIC.length));
+  }
   try {
     mgr().stopDeviceScan();
   } catch {}

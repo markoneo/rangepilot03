@@ -1,5 +1,7 @@
 package expo.modules.rangepilotcar
 
+import android.media.AudioManager
+import android.media.ToneGenerator
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -52,6 +54,46 @@ class RangePilotCarModule : Module() {
     Function("takeDestination") {
       val context = appContext.reactContext
       if (context != null) CarStore.takePendingDestination(context) else ""
+    }
+
+    // The alarm tone of the "battery dropping fast" warning: three long beeps at full
+    // volume on the media channel, which is the one a connected car plays.
+    Function("alarm") {
+      Thread {
+        var tone: ToneGenerator? = null
+        try {
+          tone = ToneGenerator(AudioManager.STREAM_MUSIC, 100)
+          for (i in 0 until 3) {
+            tone.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 900)
+            Thread.sleep(1200)
+          }
+        } catch (e: Exception) {
+          // no sound on this phone right now: the screen and the vibration still warn
+        } finally {
+          try {
+            tone?.release()
+          } catch (e: Exception) {
+          }
+        }
+      }.start()
+    }
+
+    // "Check now" was tapped on the car's Diagnostics screen since the last call.
+    Function("takeDiag") {
+      val context = appContext.reactContext
+      if (context != null) CarStore.takeDiagRequest(context) else false
+    }
+
+    // The check asked for on the car screen is over (done, or not possible right now).
+    Function("diagDone") {
+      val context = appContext.reactContext
+      if (context != null) CarStore.setPendingDiag(context, false)
+    }
+
+    // OBD switched "on" or "off" on the car screen since the last call, or "".
+    Function("takeObd") {
+      val context = appContext.reactContext
+      if (context != null) CarStore.takePendingObd(context) else ""
     }
   }
 }
