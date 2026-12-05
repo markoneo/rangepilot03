@@ -141,7 +141,6 @@
   .both{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
   .both span{font-size:13px;font-weight:600;border:1px solid var(--border);background:var(--bg);border-radius:10px;padding:6px 10px}
   .fine{margin-top:18px;font-size:13.5px;color:var(--mute);max-width:760px}
-  .obd-grid .card li.soon::before{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.5)}
 
   @media (max-width:900px){
     .hero{padding:44px 0 20px}
@@ -270,10 +269,10 @@
     <div class="obd-grid">
       <div class="card">
         <div class="os">Android</div>
-        <h3>Bluetooth LE adapters</h3>
+        <h3>Most Bluetooth adapters</h3>
         <ul>
           <li><b>Bluetooth LE (4.0 or newer)</b> adapters: pick it in the app and go.</li>
-          <li class="soon"><b>Bluetooth 3.0</b> adapters: support is being tested and arrives with an update.</li>
+          <li><b>Bluetooth 3.0</b> adapters: pair it once in the phone's Bluetooth settings, then pick it in the app.</li>
         </ul>
       </div>
       <div class="card">
@@ -289,7 +288,7 @@
         <h3>Vgate iCar Pro Bluetooth 4.0 (BLE)</h3>
         <p>The adapter we use ourselves. One adapter for both phones, so it keeps working if you switch.</p>
         <div class="both"><span>Works on Android</span><span>Works on iPhone</span></div>
-        <p style="margin-top:14px">Check the box says <b style="color:var(--text)">Bluetooth 4.0</b> or <b style="color:var(--text)">BLE</b>. The same adapter is also sold as "BT 3.0", which does not work on iPhone.</p>
+        <p style="margin-top:14px">Check the box says <b style="color:var(--text)">Bluetooth 4.0</b> or <b style="color:var(--text)">BLE</b>. The same adapter is also sold as "BT 3.0", which works on Android only.</p>
       </div>
     </div>
     <p class="fine">The car must give its battery % over the standard OBD connection. Tested on the Forthing S7; other cars may work too. If yours does not, the app can send us a report so we can add it. Without an adapter the app works as before: you set the battery % yourself.</p>
