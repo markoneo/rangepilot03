@@ -15,6 +15,13 @@ export interface CarState {
   rangeKm: number;
   /** kWh/100 km */
   consumption: number;
+  /** km per 10 % of battery, as the phone shows it */
+  per10Km: number;
+  /** km driven on the drive in progress, and its minutes; 0 when no drive is running */
+  drivenKm: number;
+  drivenMin: number;
+  /** "battery dropping fast" warning to show on the car screen, or "" */
+  alert: string;
   capacityKwh: number;
   /** a drive is running */
   driving: boolean;
@@ -46,6 +53,16 @@ export interface CarState {
     arrivalPct: number;
     status: 'ok' | 'tight' | 'no';
   } | null;
+  /** speed band for the background of the car picture: 0 up to 50 km/h, 1 to 90, 2 to 130, 3 faster */
+  speedBand: number;
+  /** the car is charging (seen over OBD) */
+  charging: boolean;
+  /** state of the OBD link, for the switch on the car screen */
+  obdStatus: string;
+  /** an adapter has been connected before, so the car screen may switch it on */
+  obdSetUp: boolean;
+  /** the last check of the car as lines for the car's Diagnostics screen, or null without one */
+  diag: { at: number; note: string; rows: { title: string; text: string; tone: 'ok' | 'warn' | 'bad' | '' }[] } | null;
 }
 
 /** A destination picked on the car screen (route already calculated there), or a request to clear it. */
@@ -68,6 +85,10 @@ const native =
   Platform.OS === 'android'
     ? requireOptionalNativeModule<{ setState(json: string): void; takeReserve?(): number;
         takeDestination?(): string;
+        takeObd?(): string;
+        takeDiag?(): boolean;
+        alarm?(): void;
+        diagDone?(): void;
         bubbleAllowed?(): boolean;
         openBubblePermission?(): void;
         showBubble?(): void;
@@ -104,6 +125,39 @@ export function takeCarDestination(): CarDestination | null {
     if (d?.clear) return { clear: true };
     if (typeof d?.lat !== 'number' || typeof d?.lon !== 'number' || typeof d?.routeKm !== 'number') return null;
     return d as CarDestination;
+  } catch {
+    return null;
+  }
+}
+
+/** Sound the alarm tone (three long beeps on the media channel). Android only; nothing happens elsewhere. */
+export function carAlarm(): void {
+  try {
+    native?.alarm?.();
+  } catch {}
+}
+
+/** "Check now" was tapped on the car's Diagnostics screen since the last call. */
+export function takeCarDiag(): boolean {
+  try {
+    return !!native?.takeDiag?.();
+  } catch {
+    return false;
+  }
+}
+
+/** Tell the car screen that the check it asked for is over. */
+export function carDiagDone(): void {
+  try {
+    native?.diagDone?.();
+  } catch {}
+}
+
+/** OBD switched on or off on the car screen since the last call, or null. */
+export function takeCarObd(): 'on' | 'off' | null {
+  try {
+    const v = native?.takeObd?.();
+    return v === 'on' || v === 'off' ? v : null;
   } catch {
     return null;
   }

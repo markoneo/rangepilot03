@@ -19,6 +19,8 @@ export interface ObdLink {
 export interface FoundAdapter {
   id: string;
   name: string;
+  /** classic Bluetooth ("3.0") adapter paired with the phone; Android only */
+  classic?: boolean;
 }
 
 // Serial-over-BLE services used by common ELM327 adapters (Vgate first)

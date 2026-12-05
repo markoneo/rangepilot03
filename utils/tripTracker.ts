@@ -12,6 +12,7 @@ import {
   applyFix,
   correctBattery,
   obdBattery,
+  ackFastDrop as coreAckFastDrop,
   setObdLive as coreSetObdLive,
   fallbackRoadKm,
   finalConsumption,
@@ -319,6 +320,16 @@ export function setObdBattery(value: number) {
   });
 }
 
+/** The driver has seen the "battery dropping fast" warning. */
+export function ackFastDrop() {
+  return run(async () => {
+    if (!state?.fastDrop || state.fastDrop.seen) return;
+    coreAckFastDrop(state);
+    await persist(true);
+    notify();
+  });
+}
+
 /** The OBD link came or went: without it the app predicts the battery again. */
 export function setObdLive(live: boolean) {
   return run(async () => {
@@ -430,7 +441,19 @@ export async function discardTrip() {
 // ── Module-scope wiring ────────────────────────────────────────────────────
 
 // Background fixes (also headless on Android) go straight into the tracker.
-defineBackgroundLocationTask((fixes) => handleFixes(fixes));
+let afterBackgroundFix: (() => Promise<void> | void) | null = null;
+/** Called after each batch of background fixes, while the app is still awake for it (the OBD reading uses it). */
+export function onBackgroundFix(cb: () => Promise<void> | void) {
+  afterBackgroundFix = cb;
+}
+defineBackgroundLocationTask(async (fixes) => {
+  await handleFixes(fixes);
+  try {
+    await afterBackgroundFix?.();
+  } catch {
+    // never throw from a background task
+  }
+});
 
 // Save immediately when the app is backgrounded, and re-sync on return.
 RNAppState.addEventListener('change', (st) => {
