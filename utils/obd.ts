@@ -82,13 +82,48 @@ export async function obdEnabled(): Promise<boolean> {
   return obdSupported() && (await kv.getItem(ENABLED_KEY)) === '1';
 }
 
-async function cmd(c: string, timeoutMs = 5000): Promise<string> {
-  if (!link) throw new Error('not connected');
+/**
+ * The answer being waited for. An answer ends with the adapter's ">" prompt,
+ * so the wait ends the moment that arrives, with no timer involved: Android
+ * stops the app's timers in the background, and a wait built on them (as this
+ * was) never ended there. That froze the battery % on the car screen until
+ * the app was opened again. The time limit still uses a timer, and with the
+ * app in the background it is checked from the GPS fixes instead (obdKick).
+ */
+let waiter: { finish: () => void; deadline: number } | null = null;
+
+/** Everything the adapter sends arrives here. */
+function feed(text: string) {
+  buffer += text;
+  if (waiter && buffer.includes('>')) waiter.finish();
+}
+
+function cmd(c: string, timeoutMs = 5000): Promise<string> {
+  const l = link;
+  if (!l) return Promise.reject(new Error('not connected'));
+  // an earlier wait that is still open has lost its answer to this one
+  waiter?.finish();
   buffer = '';
-  await link.write(c + '\r');
-  const start = Date.now();
-  while (!buffer.includes('>') && Date.now() - start < timeoutMs) await sleep(15);
-  return buffer.replace(/[>\s]/g, ' ').trim();
+  return new Promise<string>((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const w = {
+      deadline: Date.now() + timeoutMs,
+      finish: () => {
+        if (waiter !== w) return;
+        waiter = null;
+        if (timer) clearTimeout(timer);
+        resolve(buffer.replace(/[>\s]/g, ' ').trim());
+      },
+    };
+    waiter = w;
+    timer = setTimeout(w.finish, timeoutMs);
+    l.write(c + '\r').catch((e) => {
+      if (waiter !== w) return;
+      waiter = null;
+      if (timer) clearTimeout(timer);
+      reject(e);
+    });
+  });
 }
 
 /**
@@ -206,9 +241,7 @@ export async function probeSilentCar(onProgress: (pct: number) => void, shouldSt
     mine = await connectKnown();
     if (!mine) throw new Error('The adapter was not found. Plug it in and try again.');
     link = mine;
-    mine.onData((text) => {
-      buffer += text;
-    });
+    mine.onData(feed);
     mine.onDisconnect(() => {
       gone = true;
     });
@@ -305,9 +338,7 @@ export async function probeSilentCar(onProgress: (pct: number) => void, shouldSt
 async function open(next: ObdLink, again = false) {
   link = next;
   set({ status: 'connecting', name: next.name, error: null });
-  next.onData((text) => {
-    buffer += text;
-  });
+  next.onData(feed);
   next.onDisconnect(onDisconnected);
 
   await cmd('ATZ', 8000);
@@ -533,14 +564,16 @@ async function retry(now = false) {
  * With the app in the background Android stops the app's timers, so the
  * reading every 10 s above no longer comes round: the battery % (and with it
  * the car screen and the range bubble) stood still until the app was opened
- * again. A drive keeps delivering GPS fixes in the background, though, and the
- * app runs for as long as one is being handled. So each fix asks here whether
- * a reading is due, and the reading is made within that moment.
+ * again. A drive keeps delivering GPS fixes in the background, though. So each
+ * fix asks here whether a reading is due and starts it; the answer comes in
+ * as an event from the adapter (see cmd).
  */
 let lastKickAt = 0;
 export async function obdKick(): Promise<void> {
-  if (!wanted) return;
   const now = Date.now();
+  // the time limit of an answer, for when the app's timers stand still
+  if (waiter && now > waiter.deadline) waiter.finish();
+  if (!wanted) return;
   if (now - lastKickAt < POLL_DRIVING_MS - 1000) return;
   if (state.status === 'lost') {
     lastKickAt = now;
@@ -552,7 +585,8 @@ export async function obdKick(): Promise<void> {
   lastKickAt = now;
   idleTicks = -1;
   if (pollTimer) clearTimeout(pollTimer);
-  await poll();
+  // not awaited: the answer arrives as its own event
+  poll();
 }
 Trip.onBackgroundFix(obdKick);
 
