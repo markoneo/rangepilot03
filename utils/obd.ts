@@ -155,6 +155,79 @@ function parseSoc(answer: string): number | null {
   return best == null ? null : Math.round(best * 10) / 10;
 }
 
+/**
+ * Cars that do not offer the battery % as a standard value (5B) but do give
+ * it as a value of their own. Each entry is one such car family: the control
+ * unit to ask, how to recognise it, and the one value to read. Reading a value
+ * by its number (service 22) is all that is sent: no session, nothing written.
+ *
+ * Forthing T5 EV: the vehicle controller (7E3, part number "T5EV-…") gives the
+ * battery in value 0184, on the same 0–255 scale as the standard value but
+ * with one more digit (746 → 74.6 of 255 → 29.3 %). Found in a driver's scan
+ * at 28–29 % on the dashboard, where 0102 (74) and 0242 (75) say the same.
+ */
+interface MakerWay {
+  id: string;
+  unit: string;
+  /** the unit's answer address, as it shows in an answer with headers on */
+  answers: string;
+  /** part-number request and the text its answer must contain (as hex) */
+  identify: { req: string; has: string };
+  req: string;
+  parse(answer: string): number | null;
+}
+/** A multi-frame answer ("013 0:62F187… 1:…") as one run of hex digits. */
+function hexOf(answer: string): string {
+  return answer
+    .split(/\s+/)
+    .map((t) => t.replace(/^[0-9A-F]:/, ''))
+    .filter((t) => /^[0-9A-F]+$/.test(t) && t.length > 3)
+    .join('');
+}
+const MAKER_WAYS: MakerWay[] = [
+  {
+    id: 'forthing-t5',
+    unit: '7E3',
+    answers: '7EB',
+    identify: { req: '22F187', has: '54354556' }, // "T5EV"
+    req: '220184',
+    parse(answer) {
+      const m = answer.replace(/\s/g, '').match(/620184([0-9A-F]{4})/);
+      if (!m) return null;
+      const v = parseInt(m[1], 16) / 25.5;
+      return v > 0 && v <= 100.5 ? Math.round(Math.min(100, v) * 10) / 10 : null;
+    },
+  },
+];
+/** how this car is asked for its battery %: null = the standard value */
+let way: MakerWay | null = null;
+
+/** One battery reading, the way this car gives it. */
+async function askSoc(timeoutMs = 4000): Promise<number | null> {
+  if (way) return way.parse(await cmd(way.req, timeoutMs));
+  return parseSoc(await cmd('015B', timeoutMs));
+}
+
+/**
+ * The standard value gave nothing: is this one of the cars above? The unit
+ * must have answered the standard question to all units, and name itself with
+ * the expected part number, before the value is read from it.
+ */
+async function findMakerWay(): Promise<{ way: MakerWay; soc: number } | null> {
+  const all = await cmd('0100', 8000);
+  for (const w of MAKER_WAYS) {
+    if (!all.split(/\s+/).some((t) => t.startsWith(w.answers))) continue;
+    await cmd(`ATSH${w.unit}`);
+    await cmd('ATH0');
+    const part = hexOf(await cmd(w.identify.req, 5000));
+    const soc = part.includes(w.identify.has) ? w.parse(await cmd(w.req, 5000)) : null;
+    if (soc != null) return { way: w, soc };
+    await cmd('ATH1');
+    await cmd('ATSH7DF');
+  }
+  return null;
+}
+
 const CAR_REPORT_KEY = 'ev_obd_car_report';
 
 /** What a car answered that gave no battery %: for the driver to send in. Null when there is none. */
@@ -359,11 +432,23 @@ async function open(next: ObdLink, again = false) {
     tried.push(first);
     soc = parseSoc(first);
   }
-  // from here on, talk only to the unit that reports the battery
-  const unit = socUnit(first);
-  unitHeader = unit;
-  if (unit) await cmd(`ATSH${unit}`);
-  await cmd('ATH0');
+  way = null;
+  if (soc == null) {
+    // not a standard value on this car: one of the cars that give it their own way?
+    const found = await findMakerWay().catch(() => null);
+    if (found) {
+      way = found.way;
+      soc = found.soc;
+      unitHeader = found.way.unit;
+    }
+  }
+  if (!way) {
+    // from here on, talk only to the unit that reports the battery
+    const unit = socUnit(first);
+    unitHeader = unit;
+    if (unit) await cmd(`ATSH${unit}`);
+    await cmd('ATH0');
+  }
   // reconnecting to a car that answered before: one silent try is not a verdict
   if (soc == null && again) throw new Error('no answer');
   if (soc == null) {
@@ -444,7 +529,7 @@ async function poll() {
   const hidden = inBackground();
   if (hidden) bg.asked++;
   try {
-    const soc = parseSoc(await cmd('015B', 4000));
+    const soc = await askSoc(4000);
     if (soc != null) {
       fails = 0;
       writeFails = 0;
