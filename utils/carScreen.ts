@@ -1,3 +1,4 @@
+import { bg, inBackground } from './bgStats';
 import { AppState as RNAppState, Platform } from 'react-native';
 import * as Trip from './tripTracker';
 import { loadAppState, loadCarSettings, loadPrefs, savePrefs } from './storage';
@@ -281,6 +282,7 @@ async function sync(force = false) {
     if (key === lastKey) return;
     lastKey = key;
     setCarState(state);
+    if (inBackground()) bg.carUpdates++;
   } catch {
     // never let the car screen disturb the drive
   } finally {

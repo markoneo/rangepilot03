@@ -6,6 +6,7 @@
  * location task headless after the app was swiped away. State is persisted to
  * AsyncStorage/localStorage so a killed app resumes exactly where it was.
  */
+import { bg, inBackground } from './bgStats';
 import { trackElevationStats } from './elevation';
 import { AppState as RNAppState, Platform } from 'react-native';
 import {
@@ -217,10 +218,31 @@ function maybeFetchTemperature() {
   });
 }
 
+let fixHook: (() => Promise<void> | void) | null = null;
+/**
+ * Called after every position, whichever way it came in (the OBD reading uses
+ * it as its clock in the background). Positions reach the app two ways: the
+ * live stream, and the background task, which only runs with "Allow all the
+ * time". Hooking the task alone, as before, did nothing on a phone where the
+ * stream is what keeps coming in the background.
+ */
+export function onFix(cb: () => Promise<void> | void) {
+  fixHook = cb;
+}
+function afterFix() {
+  try {
+    const r = fixHook?.();
+    if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => {});
+  } catch {
+    // never throw from a position callback
+  }
+}
+
 function startWatching() {
   if (watcher) return;
   watcher = startLocationUpdates((c) => {
-    handleFixes([c]);
+    if (inBackground()) bg.streamFixes++;
+    handleFixes([c]).then(afterFix, afterFix);
   });
 }
 
@@ -441,18 +463,10 @@ export async function discardTrip() {
 // ── Module-scope wiring ────────────────────────────────────────────────────
 
 // Background fixes (also headless on Android) go straight into the tracker.
-let afterBackgroundFix: (() => Promise<void> | void) | null = null;
-/** Called after each batch of background fixes, while the app is still awake for it (the OBD reading uses it). */
-export function onBackgroundFix(cb: () => Promise<void> | void) {
-  afterBackgroundFix = cb;
-}
 defineBackgroundLocationTask(async (fixes) => {
+  if (inBackground()) bg.taskFixes += fixes.length;
   await handleFixes(fixes);
-  try {
-    await afterBackgroundFix?.();
-  } catch {
-    // never throw from a background task
-  }
+  afterFix();
 });
 
 // Save immediately when the app is backgrounded, and re-sync on return.

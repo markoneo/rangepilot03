@@ -10,6 +10,7 @@ import { ObdPicker } from '@/components/ObdPicker';
 import { ObdCarReport } from '@/components/ObdCarReport';
 import { connectObd, disconnectObd, obdOwnPicker } from '@/utils/obd';
 import { refreshCarScreen } from '@/utils/carScreen';
+import { bgLine } from '@/utils/bgStats';
 import {
   allCodes,
   codeArea,
@@ -235,6 +236,7 @@ export default function DiagnosticsScreen() {
             </Text>
           </>
         )}
+        {bgLine() && <Text style={{ fontSize: 11.5, lineHeight: 16, fontFamily: F.regular, color: C.textMute, marginTop: 14 }}>{bgLine()}</Text>}
       </ScrollView>
       <ObdPicker visible={picker} onClose={() => setPicker(false)} />
     </View>

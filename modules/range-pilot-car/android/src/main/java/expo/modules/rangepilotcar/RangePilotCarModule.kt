@@ -2,6 +2,8 @@ package expo.modules.rangepilotcar
 
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.Handler
+import android.os.Looper
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -11,8 +13,37 @@ import expo.modules.kotlin.modules.ModuleDefinition
  * while the app's JS is not running, so the state is kept in SharedPreferences.
  */
 class RangePilotCarModule : Module() {
+  /**
+   * A clock for the app's JS. With the app in the background Android stops the
+   * timers of the JS side, so nothing there happens "every 10 seconds" any
+   * more; a native timer keeps running. Every tick is sent to the app, which
+   * uses it to read the battery from the car and to refresh the car screen.
+   */
+  private val main = Handler(Looper.getMainLooper())
+  private val clock = object : Runnable {
+    override fun run() {
+      try {
+        sendEvent("onTick", mapOf("at" to System.currentTimeMillis().toDouble()))
+      } catch (e: Exception) {
+        // the app's JS is not running: nobody to tell
+      }
+      main.postDelayed(this, TICK_MS)
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("RangePilotCar")
+
+    Events("onTick")
+
+    OnCreate {
+      main.removeCallbacks(clock)
+      main.postDelayed(clock, TICK_MS)
+    }
+
+    OnDestroy {
+      main.removeCallbacks(clock)
+    }
 
     Function("setState") { json: String ->
       val context = appContext.reactContext
@@ -95,5 +126,9 @@ class RangePilotCarModule : Module() {
       val context = appContext.reactContext
       if (context != null) CarStore.takePendingObd(context) else ""
     }
+  }
+
+  companion object {
+    private const val TICK_MS = 5_000L
   }
 }

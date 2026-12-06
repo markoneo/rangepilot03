@@ -1,3 +1,5 @@
+import { onNativeTick } from '@/modules/range-pilot-car';
+import { bg, inBackground } from './bgStats';
 import { AppState } from 'react-native';
 import { kv } from './kv';
 import * as Trip from './tripTracker';
@@ -439,11 +441,17 @@ async function poll() {
   }
   busy = true;
   let dead = false;
+  const hidden = inBackground();
+  if (hidden) bg.asked++;
   try {
     const soc = parseSoc(await cmd('015B', 4000));
     if (soc != null) {
       fails = 0;
       writeFails = 0;
+      if (hidden) {
+        bg.answered++;
+        bg.lastAnswerAt = Date.now();
+      }
       gotSoc(soc);
     } else if (++fails >= 6) {
       // car asleep / ignition off: keep the link, show the last value as stale
@@ -588,7 +596,11 @@ export async function obdKick(): Promise<void> {
   // not awaited: the answer arrives as its own event
   poll();
 }
-Trip.onBackgroundFix(obdKick);
+Trip.onFix(obdKick);
+// and a clock from the native side, for when no positions come in either
+onNativeTick(() => {
+  obdKick().catch(() => {});
+});
 
 // Back on screen: the phone may have paused the app and dropped the adapter.
 // Read the battery right away, or reconnect without waiting for the next try.

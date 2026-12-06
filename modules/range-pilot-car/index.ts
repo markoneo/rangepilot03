@@ -194,3 +194,15 @@ export function hideBubble(): void {
     native?.hideBubble?.();
   } catch {}
 }
+
+/**
+ * A tick every few seconds from the native side, which also comes while the
+ * app is in the background (the app's own timers stand still there on Android).
+ */
+export function onNativeTick(cb: () => void): void {
+  try {
+    (native as any)?.addListener?.('onTick', cb);
+  } catch {
+    // older native build without the clock
+  }
+}
