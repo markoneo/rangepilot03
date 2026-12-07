@@ -8,7 +8,7 @@ import { Card, Label } from '@/components/ui';
 import { useObd } from '@/hooks/useObd';
 import { ObdPicker } from '@/components/ObdPicker';
 import { ObdCarReport } from '@/components/ObdCarReport';
-import { connectObd, disconnectObd, obdOwnPicker } from '@/utils/obd';
+import { connectObd, disconnectObd, obdCheckLine, obdOwnPicker } from '@/utils/obd';
 import { refreshCarScreen } from '@/utils/carScreen';
 import { bgLine } from '@/utils/bgStats';
 import {
@@ -237,6 +237,7 @@ export default function DiagnosticsScreen() {
           </>
         )}
         {bgLine() && <Text style={{ fontSize: 11.5, lineHeight: 16, fontFamily: F.regular, color: C.textMute, marginTop: 14 }}>{bgLine()}</Text>}
+        {obdCheckLine() && <Text style={{ fontSize: 11.5, lineHeight: 16, fontFamily: F.regular, color: C.textMute, marginTop: 6 }}>{obdCheckLine()}</Text>}
       </ScrollView>
       <ObdPicker visible={picker} onClose={() => setPicker(false)} />
     </View>

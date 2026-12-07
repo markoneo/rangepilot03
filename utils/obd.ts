@@ -162,9 +162,10 @@ function parseSoc(answer: string): number | null {
  * by its number (service 22) is all that is sent: no session, nothing written.
  *
  * Forthing T5 EV: the vehicle controller (7E3, part number "T5EV-…") gives the
- * battery in value 0184, on the same 0–255 scale as the standard value but
- * with one more digit (746 → 74.6 of 255 → 29.3 %). Found in a driver's scan
- * at 28–29 % on the dashboard, where 0102 (74) and 0242 (75) say the same.
+ * battery in value 0102 on the standard 0–255 scale (74 → 29.0 % at 28–29 % on
+ * the dashboard; 0242 said 75). Value 0184 looked right in the same parked
+ * scan (746) but moves with the accelerator, so it is not the battery: it is
+ * only read once per connection, with the others, for the Diagnostics line.
  */
 interface MakerWay {
   id: string;
@@ -175,6 +176,8 @@ interface MakerWay {
   identify: { req: string; has: string };
   req: string;
   parse(answer: string): number | null;
+  /** values read once per connection and shown raw in Diagnostics */
+  check?: string[];
 }
 /** A multi-frame answer ("013 0:62F187… 1:…") as one run of hex digits. */
 function hexOf(answer: string): string {
@@ -190,17 +193,33 @@ const MAKER_WAYS: MakerWay[] = [
     unit: '7E3',
     answers: '7EB',
     identify: { req: '22F187', has: '54354556' }, // "T5EV"
-    req: '220184',
+    req: '220102',
     parse(answer) {
-      const m = answer.replace(/\s/g, '').match(/620184([0-9A-F]{4})/);
+      const m = answer.replace(/\s/g, '').match(/620102([0-9A-F]{4})/);
       if (!m) return null;
-      const v = parseInt(m[1], 16) / 25.5;
+      const v = parseInt(m[1], 16) / 2.55;
       return v > 0 && v <= 100.5 ? Math.round(Math.min(100, v) * 10) / 10 : null;
     },
+    check: ['0102', '0242', '0184', '0185'],
   },
 ];
 /** how this car is asked for its battery %: null = the standard value */
 let way: MakerWay | null = null;
+let checkLine: string | null = null;
+
+/** The car's own values as read at connection, for Diagnostics. Null on cars read the standard way. */
+export function obdCheckLine(): string | null {
+  return way ? checkLine : null;
+}
+async function readCheck(w: MakerWay): Promise<void> {
+  const parts: string[] = [];
+  for (const id of w.check ?? []) {
+    const a = (await cmd(`22${id}`, 3000).catch(() => '')).replace(/\s/g, '');
+    const m = a.match(new RegExp(`62${id}([0-9A-F]{2,8})`));
+    parts.push(`${id}=${m ? parseInt(m[1], 16) : '–'}`);
+  }
+  checkLine = parts.length ? `Car values (${w.id}): ${parts.join('  ')}` : null;
+}
 
 /** One battery reading, the way this car gives it. */
 async function askSoc(timeoutMs = 4000): Promise<number | null> {
@@ -221,7 +240,10 @@ async function findMakerWay(): Promise<{ way: MakerWay; soc: number } | null> {
     await cmd('ATH0');
     const part = hexOf(await cmd(w.identify.req, 5000));
     const soc = part.includes(w.identify.has) ? w.parse(await cmd(w.req, 5000)) : null;
-    if (soc != null) return { way: w, soc };
+    if (soc != null) {
+      await readCheck(w);
+      return { way: w, soc };
+    }
     await cmd('ATH1');
     await cmd('ATSH7DF');
   }
