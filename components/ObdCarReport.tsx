@@ -46,7 +46,7 @@ export function ObdCarReport() {
     }
     const ok = await confirm(
       'Scan this car?',
-      'Takes about 4 minutes. The car must be parked, switched on and not charging; keep the adapter plugged in and the app open.\n\nThe scan only reads values from the car. Nothing is changed, cleared or switched.',
+      'Takes about 20 minutes. The car must be parked, switched on and not charging; keep the adapter plugged in and the app open.\n\nThe scan only reads values from the car. Nothing is changed, cleared or switched.',
       'Start'
     );
     if (!ok) return;
@@ -71,7 +71,7 @@ export function ObdCarReport() {
       </TouchableOpacity>
       <TouchableOpacity activeOpacity={0.75} hitSlop={6} onPress={scan}>
         <Text style={s.link}>
-          {pct != null ? `Scanning the car… ${pct} % (tap to stop)` : 'Scan this car for battery data (about 4 minutes)'}
+          {pct != null ? `Scanning the car… ${pct} % (tap to stop)` : 'Scan this car for battery data (about 20 minutes)'}
         </Text>
       </TouchableOpacity>
       {note && <Text style={s.note}>{note}</Text>}

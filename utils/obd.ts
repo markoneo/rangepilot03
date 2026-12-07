@@ -161,11 +161,6 @@ function parseSoc(answer: string): number | null {
  * unit to ask, how to recognise it, and the one value to read. Reading a value
  * by its number (service 22) is all that is sent: no session, nothing written.
  *
- * Forthing T5 EV: the vehicle controller (7E3, part number "T5EV-…") gives the
- * battery in value 0102 on the standard 0–255 scale (74 → 29.0 % at 28–29 % on
- * the dashboard; 0242 said 75). Value 0184 looked right in the same parked
- * scan (746) but moves with the accelerator, so it is not the battery: it is
- * only read once per connection, with the others, for the Diagnostics line.
  */
 interface MakerWay {
   id: string;
@@ -188,20 +183,8 @@ function hexOf(answer: string): string {
     .join('');
 }
 const MAKER_WAYS: MakerWay[] = [
-  {
-    id: 'forthing-t5',
-    unit: '7E3',
-    answers: '7EB',
-    identify: { req: '22F187', has: '54354556' }, // "T5EV"
-    req: '220102',
-    parse(answer) {
-      const m = answer.replace(/\s/g, '').match(/620102([0-9A-F]{4})/);
-      if (!m) return null;
-      const v = parseInt(m[1], 16) / 2.55;
-      return v > 0 && v <= 100.5 ? Math.round(Math.min(100, v) * 10) / 10 : null;
-    },
-    check: ['0102', '0242', '0184', '0185'],
-  },
+  // none yet. The Forthing T5 EV's controller (7E3, "T5EV-…") was tried with values 0184 and
+  // 0102: 0184 is the accelerator pedal, 0102/0242/0185 do not move with the battery.
 ];
 /** how this car is asked for its battery %: null = the standard value */
 let way: MakerWay | null = null;
@@ -298,6 +281,16 @@ const PROBE_TROUBLE = /CAN ERROR|BUS ERROR|BUS BUSY|BUS INIT|FB ERROR|LV RESET|U
 /** Identification (name, part, software, supplier), then the two ranges cars of this family keep live values in. */
 const PROBE_IDS = ['F197', 'F187', 'F189', 'F18A'];
 const PROBE_BLOCKS = ['01', '02'];
+/** Not swept: the two blocks read in full, and F1 (identification, with the car's serial number). */
+const SWEEP_SKIP = ['01', '02', 'F1'];
+const SWEEP_STEP = 0x20;
+/** A car's serial number in an answer is not kept. */
+function hideSerial(answer: string): string {
+  const hex = hexOf(answer) || answer.replace(/\s/g, '');
+  let text = '';
+  for (let i = 0; i + 1 < hex.length; i += 2) text += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16));
+  return /[A-HJ-NPR-Z0-9]{17}/.test(text) ? '[17-character text, not kept]' : answer;
+}
 
 /**
  * For a car that gave no battery %: asks the units that answered the standard
@@ -351,7 +344,9 @@ export async function probeSilentCar(onProgress: (pct: number) => void, shouldSt
     const before = [await send('03', 6000), await send('07', 6000)];
     lines.push(`> 03  < ${before[0]}`, `> 07  < ${before[1]}`);
 
-    const total = found.length * (PROBE_IDS.length + PROBE_BLOCKS.length * 256) || 1;
+    const SWEEP_ASKS = (256 - SWEEP_SKIP.length) * (256 / SWEEP_STEP);
+    const perUnit = PROBE_IDS.length + PROBE_BLOCKS.length * 256 + SWEEP_ASKS;
+    const total = found.length * perUnit || 1;
     let asked = 0;
     for (const unit of found) {
       if (shouldStop()) break;
@@ -368,7 +363,7 @@ export async function probeSilentCar(onProgress: (pct: number) => void, shouldSt
         else if (!flat.includes('7F22')) refused = 0;
         // answers are kept; "no data" and "not in this unit" (7F2231) are only counted
         const hit = /62[0-9A-F]{4}/.test(flat);
-        if (hit || always) lines.push(`> 22${id}  < ${a}`);
+        if (hit || always) lines.push(`> 22${id}  < ${hideSerial(a)}`);
         return hit ? 'hit' : flat.includes('7F22') ? 'no' : 'quiet';
       };
       for (const id of PROBE_IDS) {
@@ -404,8 +399,47 @@ export async function probeSilentCar(onProgress: (pct: number) => void, shouldSt
         await send('ATH0');
         await send(`ATSH${unit}`);
       }
+      // The rest of the unit's values: the first number of every group of 32 is
+      // asked, and a group is read through only where that one answers.
+      if (!left && refused < 3) {
+        const groups: string[] = [];
+        let swept = 0;
+        for (let b = 0; b < 256 && !left; b++) {
+          const block = b.toString(16).toUpperCase().padStart(2, '0');
+          if (SWEEP_SKIP.includes(block)) continue;
+          if (shouldStop() || Trip.getTrip() || refused >= 3) break;
+          for (let g = 0; g < 256; g += SWEEP_STEP) {
+            const start = block + g.toString(16).toUpperCase().padStart(2, '0');
+            const r = await one(start, false);
+            await sleep(70);
+            if (refused >= 3) break;
+            if (r !== 'hit') continue;
+            groups.push(start);
+            for (let i = 1; i < SWEEP_STEP; i++) {
+              if (shouldStop() || Trip.getTrip() || refused >= 3) break;
+              await one(block + (g + i).toString(16).toUpperCase().padStart(2, '0'), false);
+              asked--; // not part of the progress count
+              await sleep(70);
+            }
+          }
+          onProgress(Math.min(99, Math.round((asked / total) * 100)));
+          if (++swept % 32 === 0) {
+            await send('ATH1');
+            await send('ATSH7DF');
+            const alive = units(await send('0100', 8000));
+            if (!alive.length) {
+              lines.push('The car stopped answering. The scan was stopped.');
+              left = true;
+              break;
+            }
+            await send('ATH0');
+            await send(`ATSH${unit}`);
+          }
+        }
+        lines.push(`other blocks: values found from ${groups.join(', ') || 'none'}`);
+      }
       if (refused >= 3) lines.push('This unit does not answer this kind of request. It was left alone.');
-      asked = (found.indexOf(unit) + 1) * (PROBE_IDS.length + PROBE_BLOCKS.length * 256);
+      asked = (found.indexOf(unit) + 1) * perUnit;
       if (left) break;
     }
     await send('ATH1');
