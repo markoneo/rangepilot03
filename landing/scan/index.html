@@ -78,6 +78,15 @@
     <div id="bar"><i></i></div>
     <label for="ids">Values for "Live values" (advanced)</label>
     <input id="ids" value="0201,0240,015A,0260,0261,0184" autocapitalize="characters" autocomplete="off">
+    <details>
+      <summary class="note" style="cursor:pointer">Advanced: read chosen blocks of one unit</summary>
+      <div class="row">
+        <div><label for="unit">Unit</label><input id="unit" placeholder="7E2" maxlength="3" autocapitalize="characters" autocomplete="off"></div>
+        <div><label for="blocks">Blocks</label><input id="blocks" placeholder="02,00,10" autocapitalize="characters" autocomplete="off"></div>
+      </div>
+      <button id="adv" class="second">Read these blocks</button>
+      <p class="note">Only a unit that answers the car's standard question is read. About 2 minutes per block.</p>
+    </details>
   </div>
 
   <div class="card" id="live" hidden>
@@ -230,10 +239,11 @@
     $('actions').hidden = false;
   }
 
+  const BUTTONS = ['quick', 'full', 'watch', 'adv'];
   async function run(label, body) {
     if (busy) return;
     busy = true; stopAsked = false;
-    for (const b of ['quick', 'full', 'watch']) $(b).disabled = true;
+    for (const b of BUTTONS) $(b).disabled = true;
     $('stop').hidden = false; progress(0);
     let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch {}
     lines = ['Range Pilot car report (web scan)', new Date().toISOString(), `Adapter: ${name}`,
@@ -247,7 +257,7 @@
     } finally {
       try { await cmd('ATH1'); await cmd('ATSH7DF'); } catch {}
       busy = false;
-      for (const b of ['quick', 'full', 'watch']) $(b).disabled = false;
+      for (const b of BUTTONS) $(b).disabled = false;
       $('stop').hidden = true; progress(100);
       try { lock && lock.release(); } catch {}
       show();
@@ -277,17 +287,20 @@
   }
 
   /** Reads a list of values from every unit that answered. A unit that refuses this kind of request is left alone. */
-  async function scan(label, ids) {
+  async function scan(label, ids, onlyUnit) {
     await run(label, async () => {
       status('Reading… keep this page open.');
-      const { found, before } = await begin();
+      const first = await begin();
+      const before = first.before;
+      if (onlyUnit && !first.found.includes(onlyUnit)) throw new Error(`Unit ${onlyUnit} did not answer the standard question, so it is not read.`);
+      const found = onlyUnit ? [onlyUnit] : first.found;
       const total = found.length * (IDENT.length + ids.length);
       let asked = 0;
       for (const unit of found) {
         if (stopAsked) break;
         await send('ATH0'); await send(`ATSH${unit}`);
         lines.push('', `unit ${unit}`);
-        let refused = 0, hits = 0, no = 0, quiet = 0;
+        let refused = 0, hits = 0, no = 0, quiet = 0, row = 0;
         const one = async (id, always) => {
           const a = await send(`22${id}`);
           asked++;
@@ -296,15 +309,18 @@
           const hit = /62[0-9A-F]{4}/.test(flat);
           if (hit || always) lines.push(`> 22${id}  < ${hideSerial(a)}`);
           if (hit) hits++; else if (flat.includes('7F22')) no++; else quiet++;
+          row = hit || flat.includes('7F22') ? 0 : row + 1;
         };
         for (const id of IDENT) { await one(id, true); await sleep(70); if (refused >= 3) break; }
         hits = no = quiet = 0;
-        for (let i = 0; i < ids.length && refused < 3 && !stopAsked; i++) {
+        // a unit that stays silent to the first twelve values is not asked the rest
+        for (let i = 0; i < ids.length && refused < 3 && !stopAsked && !(row >= 12 && hits + no === 0); i++) {
           await one(ids[i], false);
           if (i % 8 === 0) { progress(Math.min(99, Math.round((asked / total) * 100))); show(); }
           await sleep(70);
         }
         if (refused >= 3) lines.push('This unit does not answer this kind of request. It was left alone.');
+        else if (row >= 12 && hits + no === 0) lines.push('This unit stays silent to this kind of request. It was left alone.');
         else lines.push(`${hits} answered, ${no} refused, ${quiet} silent`);
         asked = (found.indexOf(unit) + 1) * (IDENT.length + ids.length);
       }
@@ -313,6 +329,15 @@
   }
   $('quick').onclick = () => scan('Quick check', QUICK);
   $('full').onclick = () => scan('Full scan', FULL);
+  $('adv').onclick = () => {
+    const unit = $('unit').value.trim().toUpperCase();
+    const blocks = $('blocks').value.toUpperCase().split(/[\s,;]+/).filter((b) => /^[0-9A-F]{2}$/.test(b)).slice(0, 8);
+    if (!/^7E[0-7]$/.test(unit) || !blocks.length) { status('Give a unit (7E0 to 7E7) and at least one block (two characters).', 'bad'); return; }
+    const ids = [];
+    // F190 is the car's serial number: never asked
+    for (const b of blocks) for (let i = 0; i < 256; i++) { const id = b + i.toString(16).toUpperCase().padStart(2, '0'); if (id !== 'F190') ids.push(id); }
+    scan(`Unit ${unit}, blocks ${blocks.join(' ')}`, ids, unit);
+  };
 
   /** Reads a few values again and again from the first unit that answered, until stopped. */
   $('watch').onclick = () => run('Live values', async () => {
