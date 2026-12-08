@@ -42,7 +42,7 @@
   <h1>Range Pilot · Car scan</h1>
   <p class="sub">Reads values from your car through the OBD adapter and makes a report you can send to us. It only reads. Nothing in the car is changed, cleared or switched.</p>
 
-  <div class="card warn" id="nobt" hidden>This page needs Chrome on an Android phone (or Chrome on a computer) and a Bluetooth 4.0 (BLE) adapter. It does not work on iPhone or in other browsers.</div>
+  <div class="card warn" id="nobt" hidden>This page needs Chrome on an Android phone (or Chrome on a computer). It does not work on iPhone or in other browsers.</div>
 
   <div class="card">
     <h2>Before you start</h2>
@@ -65,6 +65,8 @@
     <h2>2 · Adapter</h2>
     <div id="status">Not connected.</div>
     <button id="connect">Connect OBD adapter</button>
+    <button id="connect3" class="second">Connect a Bluetooth 3.0 adapter</button>
+    <p class="note">Vgate adapters: the first button shows the adapter as "IOS-Vlink". If your adapter is not in that list, pair it in the phone's Bluetooth settings first and use the second button ("Android-Vlink").</p>
   </div>
 
   <div class="card" id="actions" hidden>
@@ -112,8 +114,13 @@
   const FULL = [...range(0x100, 0x1FF), ...range(0x200, 0x2FF)];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  if (!navigator.bluetooth) { $('nobt').hidden = false; $('connect').disabled = true; }
+  const SPP = '00001101-0000-1000-8000-00805f9b34fb';
+  if (!navigator.bluetooth) $('connect').disabled = true;
+  if (!navigator.serial) $('connect3').disabled = true;
+  if (!navigator.bluetooth && !navigator.serial) $('nobt').hidden = false;
 
+  /** the open adapter, whichever way it is connected: { up(), write(bytes) } */
+  let link = null;
   let device = null, wr = null, buffer = '', waiter = null, busy = false, stopAsked = false, name = '';
   let lines = [];
   const status = (t, cls) => { $('status').textContent = t; $('status').className = cls || ''; };
@@ -125,14 +132,11 @@
     if (buffer.includes('>') && waiter) { const w = waiter; waiter = null; w(); }
   }
   async function cmd(c, timeoutMs = 4000) {
-    if (!device || !device.gatt.connected) throw new Error('The adapter disconnected.');
+    if (!link || !link.up()) throw new Error('The adapter disconnected.');
     buffer = '';
     const done = new Promise((resolve) => { waiter = resolve; });
     const bytes = new TextEncoder().encode(c + '\r');
-    for (let i = 0; i < bytes.length; i += 20) {
-      const part = bytes.slice(i, i + 20);
-      if (wr.properties.writeWithoutResponse) await wr.writeValueWithoutResponse(part); else await wr.writeValueWithResponse(part);
-    }
+    await link.write(bytes);
     await Promise.race([done, sleep(timeoutMs)]);
     waiter = null;
     const a = buffer.replace(/>/g, '').split(/[\r\n]+/).map((s) => s.trim()).filter(Boolean).join(' ');
@@ -162,7 +166,7 @@
       device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
       name = device.name || 'OBD adapter';
       status(`Connecting to ${name}…`);
-      device.addEventListener('gattserverdisconnected', () => { status('The adapter disconnected.', 'bad'); $('actions').hidden = true; if (waiter) { const w = waiter; waiter = null; w(); } });
+      device.addEventListener('gattserverdisconnected', lost);
       const server = await device.gatt.connect();
       let notify = null; wr = null;
       for (const u of SERVICES) {
@@ -175,14 +179,56 @@
       if (!notify || !wr) throw new Error('This adapter is not supported here (it may be a Bluetooth 3.0 adapter).');
       notify.addEventListener('characteristicvaluechanged', (e) => feed(new TextDecoder().decode(e.target.value)));
       await notify.startNotifications();
-      await send('ATZ', 8000);
-      for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH1', 'ATAT1', 'ATSP0']) await send(c);
-      status(`Connected to ${name}.`, 'ok');
-      $('actions').hidden = false;
+      const dev = device, out = wr;
+      link = {
+        up: () => dev.gatt.connected,
+        async write(bytes) {
+          for (let i = 0; i < bytes.length; i += 20) {
+            const part = bytes.slice(i, i + 20);
+            if (out.properties.writeWithoutResponse) await out.writeValueWithoutResponse(part); else await out.writeValueWithResponse(part);
+          }
+        },
+      };
+      await ready();
     } catch (e) {
       status(e && e.name === 'NotFoundError' ? 'No adapter chosen.' : `Could not connect: ${e.message || e}`, 'bad');
     }
   };
+
+  // Bluetooth 3.0 adapters: a serial port over Bluetooth, for an adapter already paired with the phone
+  $('connect3').onclick = async () => {
+    try {
+      status('Choose your adapter in the list…');
+      const port = await navigator.serial.requestPort({ filters: [{ bluetoothServiceClassId: SPP }] });
+      name = 'Bluetooth 3.0 adapter';
+      status('Connecting…');
+      await port.open({ baudRate: 38400 });
+      let open = true;
+      const writer = port.writable.getWriter();
+      (async () => {
+        const reader = port.readable.getReader();
+        const dec = new TextDecoder();
+        try { for (;;) { const { value, done } = await reader.read(); if (done) break; if (value) feed(dec.decode(value, { stream: true })); } } catch {}
+        open = false; lost();
+      })();
+      link = { up: () => open, write: (bytes) => writer.write(bytes) };
+      await ready();
+    } catch (e) {
+      status(e && e.name === 'NotFoundError' ? 'No adapter chosen. Pair it in the phone\'s Bluetooth settings first.' : `Could not connect: ${e.message || e}`, 'bad');
+    }
+  };
+
+  function lost() {
+    status('The adapter disconnected.', 'bad');
+    $('actions').hidden = true;
+    if (waiter) { const w = waiter; waiter = null; w(); }
+  }
+  async function ready() {
+    await send('ATZ', 8000);
+    for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH1', 'ATAT1', 'ATSP0']) await send(c);
+    status(`Connected to ${name}.`, 'ok');
+    $('actions').hidden = false;
+  }
 
   async function run(label, body) {
     if (busy) return;
