@@ -85,6 +85,7 @@
         <div><label for="blocks">Blocks</label><input id="blocks" placeholder="02,00,10" autocapitalize="characters" autocomplete="off"></div>
       </div>
       <button id="adv" class="second">Read these blocks</button>
+      <button id="sweep" class="second">Look through the whole unit (about 12 minutes)</button>
       <p class="note">Only a unit that answers the car's standard question is read. About 2 minutes per block.</p>
     </details>
   </div>
@@ -239,7 +240,7 @@
     $('actions').hidden = false;
   }
 
-  const BUTTONS = ['quick', 'full', 'watch', 'adv'];
+  const BUTTONS = ['quick', 'full', 'watch', 'adv', 'sweep'];
   async function run(label, body) {
     if (busy) return;
     busy = true; stopAsked = false;
@@ -282,12 +283,13 @@
     await send('ATH1'); await send('ATSH7DF');
     const after = [await send('03', 6000), await send('07', 6000)];
     lines.push('', `> 03  < ${after[0]}`, `> 07  < ${after[1]}`);
-    lines.push(after[0] === before[0] && after[1] === before[1] ? 'fault codes: unchanged' : 'fault codes: DIFFERENT from before the scan');
+    const same = (a, b) => a.split(/\s+/).sort().join(' ') === b.split(/\s+/).sort().join(' ');
+    lines.push(same(after[0], before[0]) && same(after[1], before[1]) ? 'fault codes: unchanged' : 'fault codes: DIFFERENT from before the scan');
     if (stopAsked) lines.push('Stopped by the driver.');
   }
 
   /** Reads a list of values from every unit that answered. A unit that refuses this kind of request is left alone. */
-  async function scan(label, ids, onlyUnit) {
+  async function scan(label, ids, onlyUnit, sweep) {
     await run(label, async () => {
       status('Reading… keep this page open.');
       const first = await begin();
@@ -301,6 +303,8 @@
         await send('ATH0'); await send(`ATSH${unit}`);
         lines.push('', `unit ${unit}`);
         let refused = 0, hits = 0, no = 0, quiet = 0, row = 0;
+        const why = {};
+        let open = null; // sweep: the group of values being read through
         const one = async (id, always) => {
           const a = await send(`22${id}`);
           asked++;
@@ -309,6 +313,13 @@
           const hit = /62[0-9A-F]{4}/.test(flat);
           if (hit || always) lines.push(`> 22${id}  < ${hideSerial(a)}`);
           if (hit) hits++; else if (flat.includes('7F22')) no++; else quiet++;
+          const code = flat.match(/7F22([0-9A-F]{2})/);
+          if (code && !hit) why[code[1]] = (why[code[1]] || 0) + 1;
+          if (hit && sweep && !always && open !== id.slice(0, 3)) {
+            // one value of a group answered: read the rest of that group of 16
+            open = id.slice(0, 3);
+            for (let k = 0; k < 16 && !stopAsked; k++) { const next = open + k.toString(16).toUpperCase(); if (next !== id && next !== 'F190' && !ids.includes(next)) { await one(next, false); asked--; await sleep(40); } }
+          }
           row = hit || flat.includes('7F22') ? 0 : row + 1;
         };
         for (const id of IDENT) { await one(id, true); await sleep(70); if (refused >= 3) break; }
@@ -317,11 +328,12 @@
         for (let i = 0; i < ids.length && refused < 3 && !stopAsked && !(row >= 12 && hits + no === 0); i++) {
           await one(ids[i], false);
           if (i % 8 === 0) { progress(Math.min(99, Math.round((asked / total) * 100))); show(); }
-          await sleep(70);
+          await sleep(sweep ? 40 : 70);
         }
         if (refused >= 3) lines.push('This unit does not answer this kind of request. It was left alone.');
         else if (row >= 12 && hits + no === 0) lines.push('This unit stays silent to this kind of request. It was left alone.');
         else lines.push(`${hits} answered, ${no} refused, ${quiet} silent`);
+        if (no) lines.push(`refusal codes: ${Object.entries(why).map(([c, n]) => `${c} ×${n}`).join(', ')}`);
         asked = (found.indexOf(unit) + 1) * (IDENT.length + ids.length);
       }
       await end(before);
@@ -329,6 +341,17 @@
   }
   $('quick').onclick = () => scan('Quick check', QUICK);
   $('full').onclick = () => scan('Full scan', FULL);
+  $('sweep').onclick = () => {
+    const unit = $('unit').value.trim().toUpperCase();
+    if (!/^7E[0-7]$/.test(unit)) { status('Give a unit (7E0 to 7E7).', 'bad'); return; }
+    // the first two values of every block and the first of every group of 16; a group is read through where one answers
+    const ids = [];
+    for (let b = 0; b < 256; b++) for (const i of [0, 1, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80, 0x90, 0xA0, 0xB0, 0xC0, 0xD0, 0xE0, 0xF0]) {
+      const id = (b * 256 + i).toString(16).toUpperCase().padStart(4, '0');
+      if (id !== 'F190') ids.push(id);
+    }
+    scan(`Unit ${unit}, whole unit looked through`, ids, unit, true);
+  };
   $('adv').onclick = () => {
     const unit = $('unit').value.trim().toUpperCase();
     const blocks = $('blocks').value.toUpperCase().split(/[\s,;]+/).filter((b) => /^[0-9A-F]{2}$/.test(b)).slice(0, 8);
