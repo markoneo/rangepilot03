@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Range Pilot · Car scan</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root{--bg:#0B0F14;--card:#111827;--card2:#151d2b;--border:#1F2937;--text:#F3F4F6;--dim:#9CA3AF;--mute:#6B7280;--blue:#3B82F6;--green:#22C55E;--amber:#F59E0B;--red:#EF4444}
+  *{box-sizing:border-box;margin:0}
+  body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased;padding:20px 16px 60px}
+  main{max-width:560px;margin:0 auto}
+  h1{font-size:22px;margin-bottom:4px}
+  p.sub{color:var(--dim);font-size:14px;margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px}
+  .card h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:10px}
+  ol{padding-left:20px;font-size:14.5px;color:var(--text)}
+  ol li{margin-bottom:4px}
+  label{display:block;font-size:13px;color:var(--dim);margin:10px 0 4px}
+  input{width:100%;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);font:inherit;font-size:16px;padding:10px 12px}
+  button{width:100%;border:0;border-radius:12px;font:inherit;font-weight:700;font-size:16px;padding:14px;margin-top:10px;cursor:pointer;color:#06210f;background:var(--green)}
+  button.second{background:var(--card2);color:var(--text);border:1px solid var(--border);font-weight:600}
+  button.stop{background:var(--red);color:#fff}
+  button:disabled{opacity:.4;cursor:default}
+  .row{display:flex;gap:10px}.row>*{flex:1}
+  #status{font-size:14.5px;color:var(--dim);min-height:22px}
+  #status.ok{color:var(--green)}#status.bad{color:var(--red)}
+  #bar{height:6px;border-radius:3px;background:var(--card2);overflow:hidden;margin-top:10px}
+  #bar i{display:block;height:100%;width:0;background:var(--green);transition:width .3s}
+  table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+  td{padding:7px 0;border-top:1px solid var(--border)}td:last-child{text-align:right;font-weight:600}
+  td small{color:var(--mute);font-weight:400}
+  textarea{width:100%;height:220px;background:#070a0e;border:1px solid var(--border);border-radius:10px;color:#cbd5e1;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;padding:10px}
+  .note{font-size:12.5px;color:var(--mute);margin-top:10px}
+  .warn{border-color:var(--amber);color:var(--amber);font-size:14px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Range Pilot · Car scan</h1>
+  <p class="sub">Reads values from your car through the OBD adapter and makes a report you can send to us. It only reads. Nothing in the car is changed, cleared or switched.</p>
+
+  <div class="card warn" id="nobt" hidden>This page needs Chrome on an Android phone (or Chrome on a computer) and a Bluetooth 4.0 (BLE) adapter. It does not work on iPhone or in other browsers.</div>
+
+  <div class="card">
+    <h2>Before you start</h2>
+    <ol>
+      <li>Car parked, switched on, not charging.</li>
+      <li>Close the Range Pilot app (and any other OBD app), so the adapter is free.</li>
+      <li>Keep this page open and the phone unlocked until it finishes.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>1 · Dashboard</h2>
+    <label for="dash">Battery % on the car's dashboard right now</label>
+    <input id="dash" inputmode="decimal" placeholder="e.g. 63">
+    <label for="car">Car (model)</label>
+    <input id="car" placeholder="e.g. Forthing T5 EV">
+  </div>
+
+  <div class="card">
+    <h2>2 · Adapter</h2>
+    <div id="status">Not connected.</div>
+    <button id="connect">Connect OBD adapter</button>
+  </div>
+
+  <div class="card" id="actions" hidden>
+    <h2>3 · Read</h2>
+    <button id="quick">Quick check (about 1 minute)</button>
+    <button id="full" class="second">Full scan (about 4 minutes)</button>
+    <button id="watch" class="second">Live values</button>
+    <button id="stop" class="stop" hidden>Stop</button>
+    <div id="bar"><i></i></div>
+    <label for="ids">Values for "Live values" (advanced)</label>
+    <input id="ids" value="0201,0240,015A,0260,0261,0184" autocapitalize="characters" autocomplete="off">
+  </div>
+
+  <div class="card" id="live" hidden>
+    <h2>Live values</h2>
+    <table id="liveT"></table>
+    <p class="note">"Battery guess" is our current formula for the Forthing T5. Compare it with the dashboard.</p>
+  </div>
+
+  <div class="card" id="out" hidden>
+    <h2>4 · Report</h2>
+    <textarea id="report" readonly></textarea>
+    <div class="row">
+      <button id="share">Send report</button>
+      <button id="copy" class="second">Copy</button>
+    </div>
+    <p class="note">The car's serial number (VIN) is never asked for and is not in the report.</p>
+  </div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const full = (s) => `0000${s}-0000-1000-8000-00805f9b34fb`;
+  // Serial-over-BLE services of common ELM327 adapters (same list as the app)
+  const SERVICES = [full('18f0'), 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', full('fff0'), full('ffe0'), full('ffe5'), full('ae30'),
+    '49535343-fe7d-4ae5-8fa9-9fafd205e455', '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
+  const TROUBLE = /CAN ERROR|BUS ERROR|BUS BUSY|BUS INIT|FB ERROR|LV RESET|UNABLE TO CONNECT|ACT ALERT/;
+  // identification: name, part number, software, supplier. F190 (serial number) is never asked.
+  const IDENT = ['F197', 'F187', 'F189', 'F18A'];
+  const range = (from, to) => { const o = []; for (let i = from; i <= to; i++) o.push(i.toString(16).toUpperCase().padStart(4, '0')); return o; };
+  // values that answered on the cars scanned so far
+  const QUICK = [...range(0x100, 0x11F), ...range(0x140, 0x16F), ...range(0x180, 0x18F), '0200', '0201', ...range(0x240, 0x243), ...range(0x260, 0x263)];
+  const FULL = [...range(0x100, 0x1FF), ...range(0x200, 0x2FF)];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  if (!navigator.bluetooth) { $('nobt').hidden = false; $('connect').disabled = true; }
+
+  let device = null, wr = null, buffer = '', waiter = null, busy = false, stopAsked = false, name = '';
+  let lines = [];
+  const status = (t, cls) => { $('status').textContent = t; $('status').className = cls || ''; };
+  const progress = (p) => { $('bar').firstElementChild.style.width = `${p}%`; };
+  const show = () => { $('report').value = lines.join('\n'); $('out').hidden = false; };
+
+  function feed(text) {
+    buffer += text;
+    if (buffer.includes('>') && waiter) { const w = waiter; waiter = null; w(); }
+  }
+  async function cmd(c, timeoutMs = 4000) {
+    if (!device || !device.gatt.connected) throw new Error('The adapter disconnected.');
+    buffer = '';
+    const done = new Promise((resolve) => { waiter = resolve; });
+    const bytes = new TextEncoder().encode(c + '\r');
+    for (let i = 0; i < bytes.length; i += 20) {
+      const part = bytes.slice(i, i + 20);
+      if (wr.properties.writeWithoutResponse) await wr.writeValueWithoutResponse(part); else await wr.writeValueWithResponse(part);
+    }
+    await Promise.race([done, sleep(timeoutMs)]);
+    waiter = null;
+    const a = buffer.replace(/>/g, '').split(/[\r\n]+/).map((s) => s.trim()).filter(Boolean).join(' ');
+    return a || 'NO ANSWER';
+  }
+  async function send(c, timeoutMs) {
+    const a = await cmd(c, timeoutMs);
+    if (TROUBLE.test(a)) throw new Error(`The adapter reported "${a}". Stopped.`);
+    return a;
+  }
+  const unitsOf = (answer) => {
+    const out = new Set();
+    for (const t of answer.split(/\s+/)) { const m = t.match(/^(7E[89A-F])[0-9A-F]{2}41/); if (m) out.add((parseInt(m[1], 16) - 8).toString(16).toUpperCase()); }
+    return [...out].sort();
+  };
+  const hexOf = (answer) => answer.split(/\s+/).map((t) => t.replace(/^[0-9A-F]:/, '')).filter((t) => /^[0-9A-F]+$/.test(t) && t.length > 3).join('');
+  function hideSerial(answer) {
+    const hex = hexOf(answer) || answer.replace(/\s/g, '');
+    let text = '';
+    for (let i = 0; i + 1 < hex.length; i += 2) text += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16));
+    return /[A-HJ-NPR-Z0-9]{17}/.test(text) ? '[17-character text, not kept]' : answer;
+  }
+
+  $('connect').onclick = async () => {
+    try {
+      status('Choose your adapter in the list…');
+      device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
+      name = device.name || 'OBD adapter';
+      status(`Connecting to ${name}…`);
+      device.addEventListener('gattserverdisconnected', () => { status('The adapter disconnected.', 'bad'); $('actions').hidden = true; if (waiter) { const w = waiter; waiter = null; w(); } });
+      const server = await device.gatt.connect();
+      let notify = null; wr = null;
+      for (const u of SERVICES) {
+        let service; try { service = await server.getPrimaryService(u); } catch { continue; }
+        const chars = await service.getCharacteristics();
+        const n = chars.find((c) => c.properties.notify || c.properties.indicate);
+        const w = chars.find((c) => c.properties.writeWithoutResponse || c.properties.write);
+        if (n && w) { notify = n; wr = w; break; }
+      }
+      if (!notify || !wr) throw new Error('This adapter is not supported here (it may be a Bluetooth 3.0 adapter).');
+      notify.addEventListener('characteristicvaluechanged', (e) => feed(new TextDecoder().decode(e.target.value)));
+      await notify.startNotifications();
+      await send('ATZ', 8000);
+      for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH1', 'ATAT1', 'ATSP0']) await send(c);
+      status(`Connected to ${name}.`, 'ok');
+      $('actions').hidden = false;
+    } catch (e) {
+      status(e && e.name === 'NotFoundError' ? 'No adapter chosen.' : `Could not connect: ${e.message || e}`, 'bad');
+    }
+  };
+
+  async function run(label, body) {
+    if (busy) return;
+    busy = true; stopAsked = false;
+    for (const b of ['quick', 'full', 'watch']) $(b).disabled = true;
+    $('stop').hidden = false; progress(0);
+    let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch {}
+    lines = ['Range Pilot car report (web scan)', new Date().toISOString(), `Adapter: ${name}`,
+      `Car: ${$('car').value.trim() || '-'}`, `Dashboard battery: ${$('dash').value.trim() || 'not given'} %`, '', `--- ${label} (read only) ---`];
+    try {
+      await body();
+      status(stopAsked ? 'Stopped.' : 'Finished. Send the report below.', 'ok');
+    } catch (e) {
+      lines.push(`!! ${e.message || e}`);
+      status(`${e.message || e}`, 'bad');
+    } finally {
+      try { await cmd('ATH1'); await cmd('ATSH7DF'); } catch {}
+      busy = false;
+      for (const b of ['quick', 'full', 'watch']) $(b).disabled = false;
+      $('stop').hidden = true; progress(100);
+      try { lock && lock.release(); } catch {}
+      show();
+    }
+  }
+  $('stop').onclick = () => { stopAsked = true; };
+
+  /** Start of every read: which units answer the standard question, and the fault codes before. */
+  async function begin() {
+    await send('ATH1'); await send('ATSH7DF');
+    lines.push(`> ATRV  < ${await send('ATRV')}`);
+    const first = await send('0100', 15000);
+    lines.push(`> 0100  < ${first}`);
+    const found = unitsOf(first);
+    lines.push(`units that answered: ${found.join(', ') || 'none'}`);
+    if (!found.length) throw new Error('The car did not answer. Is it switched on?');
+    const before = [await send('03', 6000), await send('07', 6000)];
+    lines.push(`> 03  < ${before[0]}`, `> 07  < ${before[1]}`);
+    return { found, before };
+  }
+  async function end(before) {
+    await send('ATH1'); await send('ATSH7DF');
+    const after = [await send('03', 6000), await send('07', 6000)];
+    lines.push('', `> 03  < ${after[0]}`, `> 07  < ${after[1]}`);
+    lines.push(after[0] === before[0] && after[1] === before[1] ? 'fault codes: unchanged' : 'fault codes: DIFFERENT from before the scan');
+    if (stopAsked) lines.push('Stopped by the driver.');
+  }
+
+  /** Reads a list of values from every unit that answered. A unit that refuses this kind of request is left alone. */
+  async function scan(label, ids) {
+    await run(label, async () => {
+      status('Reading… keep this page open.');
+      const { found, before } = await begin();
+      const total = found.length * (IDENT.length + ids.length);
+      let asked = 0;
+      for (const unit of found) {
+        if (stopAsked) break;
+        await send('ATH0'); await send(`ATSH${unit}`);
+        lines.push('', `unit ${unit}`);
+        let refused = 0, hits = 0, no = 0, quiet = 0;
+        const one = async (id, always) => {
+          const a = await send(`22${id}`);
+          asked++;
+          const flat = a.replace(/\s/g, '');
+          if (flat.includes('7F2211')) refused++; else if (!flat.includes('7F22')) refused = 0;
+          const hit = /62[0-9A-F]{4}/.test(flat);
+          if (hit || always) lines.push(`> 22${id}  < ${hideSerial(a)}`);
+          if (hit) hits++; else if (flat.includes('7F22')) no++; else quiet++;
+        };
+        for (const id of IDENT) { await one(id, true); await sleep(70); if (refused >= 3) break; }
+        hits = no = quiet = 0;
+        for (let i = 0; i < ids.length && refused < 3 && !stopAsked; i++) {
+          await one(ids[i], false);
+          if (i % 8 === 0) { progress(Math.min(99, Math.round((asked / total) * 100))); show(); }
+          await sleep(70);
+        }
+        if (refused >= 3) lines.push('This unit does not answer this kind of request. It was left alone.');
+        else lines.push(`${hits} answered, ${no} refused, ${quiet} silent`);
+        asked = (found.indexOf(unit) + 1) * (IDENT.length + ids.length);
+      }
+      await end(before);
+    });
+  }
+  $('quick').onclick = () => scan('Quick check', QUICK);
+  $('full').onclick = () => scan('Full scan', FULL);
+
+  /** Reads a few values again and again from the first unit that answered, until stopped. */
+  $('watch').onclick = () => run('Live values', async () => {
+    const ids = $('ids').value.toUpperCase().split(/[\s,;]+/).filter((s) => /^[0-9A-F]{4}$/.test(s) && s !== 'F190').slice(0, 12);
+    if (!ids.length) throw new Error('No values to read.');
+    const { found, before } = await begin();
+    const unit = found[0];
+    await send('ATH0'); await send(`ATSH${unit}`);
+    lines.push('', `unit ${unit}: ${ids.join(' ')}`);
+    $('live').hidden = false;
+    status('Reading live values… press Stop when done.');
+    let refused = 0, rounds = 0;
+    while (!stopAsked && refused < 3 && rounds < 600) {
+      const row = [], cells = [];
+      for (const id of ids) {
+        const flat = (await send(`22${id}`)).replace(/\s/g, '');
+        if (flat.includes('7F2211')) refused++; else refused = 0;
+        const m = flat.match(new RegExp(`62${id}([0-9A-F]{2,8})`));
+        const v = m ? parseInt(m[1], 16) : null;
+        row.push(v == null ? '-' : v);
+        cells.push(`<tr><td>${id}</td><td>${v == null ? '–' : v}</td></tr>`);
+        if (id === '0201' && v != null) cells.unshift(`<tr><td>Battery guess <small>(0201 + 64) ÷ 2.55</small></td><td>${((v + 64) / 2.55).toFixed(1)} %</td></tr>`);
+        await sleep(70);
+      }
+      $('liveT').innerHTML = cells.join('');
+      const stamp = new Date().toTimeString().slice(0, 8);
+      const last = lines[lines.length - 1];
+      // a line only when something changed, so a long watch stays short
+      if (!last.endsWith(row.join(' '))) lines.push(`${stamp}  ${row.join(' ')}`);
+      rounds++;
+      if (rounds % 5 === 0) show();
+      await sleep(1500);
+    }
+    if (refused >= 3) lines.push('This unit does not answer this kind of request. It was left alone.');
+    lines.push(`dashboard at the end: ${$('dash').value.trim() || 'not given'} %`);
+    await end(before);
+  });
+
+  $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('report').value); $('copy').textContent = 'Copied'; setTimeout(() => ($('copy').textContent = 'Copy'), 1500); } catch { $('report').select(); } };
+  $('share').onclick = async () => {
+    const text = $('report').value;
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    const file = new File([text], `range-pilot-web-scan-${stamp}.txt`, { type: 'text/plain' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Range Pilot car report' });
+      else if (navigator.share) await navigator.share({ title: 'Range Pilot car report', text });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); }
+    } catch {}
+  };
+})();
+</script>
+</body>
+</html>
