@@ -20,6 +20,7 @@ import {
   scanBlocked,
   summarize,
   voltageVerdict,
+  packSummary,
   type DiagUnit,
   type Diagnosis,
 } from '@/utils/carScan';
@@ -105,6 +106,7 @@ export default function DiagnosticsScreen() {
   };
 
   const sum = diag ? summarize(diag) : null;
+  const pack = diag?.pack ? packSummary(diag.pack) : null;
   const live = diag ? diag.values.filter((v) => !HIDDEN.includes(v.pid) && !notMeasured(v)) : [];
   const unitVolts = diag?.values.find((v) => v.pid === '42');
   const withCodes = diag ? diag.units.filter((u) => u.codes) : [];
@@ -175,6 +177,24 @@ export default function DiagnosticsScreen() {
               )}
             </Card>
 
+            {pack && (
+              <Card>
+                <Label>Drive battery</Label>
+                <Row name="Cells" value={`${pack.count}`} />
+                <Row name="Highest cell" value={`${pack.high.toFixed(3)} V`} />
+                <Row name="Lowest cell" value={`${pack.low.toFixed(3)} V`} />
+                <Row name="Difference" value={`${pack.spread} mV`} color={TONE[pack.verdict.tone]} />
+                {pack.temp && (
+                  <Row
+                    name="Battery temperature"
+                    value={pack.temp.low === pack.temp.high ? `${pack.temp.low} °C` : `${pack.temp.low} to ${pack.temp.high} °C`}
+                  />
+                )}
+                <Row name="Verdict" value={pack.verdict.text} color={TONE[pack.verdict.tone]} />
+                <Text style={styles.small}>As read at the last check, with the car parked.</Text>
+              </Card>
+            )}
+
             <Card>
               <Label>Fault codes</Label>
               {withCodes.length === 0 && <Text style={styles.help}>No control unit gave its fault codes.</Text>}
@@ -232,11 +252,18 @@ export default function DiagnosticsScreen() {
             </Card>
 
             <Text style={styles.foot}>
-              Not read on this car yet: cell voltages, cell temperatures, battery health (SOH) and heater power.
+              {pack
+                ? 'Not read on this car yet: battery health (SOH), battery current and heater power.'
+                : 'Not read on this car yet: cell voltages, cell temperatures, battery health (SOH) and heater power.'}
             </Text>
           </>
         )}
         {bgLine() && <Text style={{ fontSize: 11.5, lineHeight: 16, fontFamily: F.regular, color: C.textMute, marginTop: 14 }}>{bgLine()}</Text>}
+        {diag?.pack && diag.pack.temps.length > 0 && (
+          <Text style={{ fontSize: 11.5, lineHeight: 16, fontFamily: F.regular, color: C.textMute, marginTop: 6 }}>
+            Battery sensors as sent: {Math.min(...diag.pack.temps)} to {Math.max(...diag.pack.temps)}
+          </Text>
+        )}
         {obdCheckLine() && <Text style={{ fontSize: 11.5, lineHeight: 16, fontFamily: F.regular, color: C.textMute, marginTop: 6 }}>{obdCheckLine()}</Text>}
       </ScrollView>
       <ObdPicker visible={picker} onClose={() => setPicker(false)} />

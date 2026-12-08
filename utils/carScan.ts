@@ -632,9 +632,83 @@ export interface DiagUnit {
   codes: FaultCodes | null;
 }
 
+/** The drive battery as its own control unit reports it. */
+export interface Pack {
+  /** every cell, in millivolts */
+  cells: number[];
+  /** temperature sensors, as the unit sends them (°C + 40) */
+  temps: number[];
+}
+
+/**
+ * Battery units known to give their cells, by part number. Forthing S7
+ * ("S50EVK-…"): cell n is value 1E00 + n in millivolts (104 cells), the
+ * temperature sensors are 1E70–1E83 in one byte each.
+ */
+const PACKS = [{ part: /^S50EVK/, cells: { from: 0x1e00, max: 0x68 }, temps: { from: 0x1e70, max: 0x14 } }];
+
+async function readPack(raw: ObdRaw, layout: (typeof PACKS)[number]): Promise<Pack | null> {
+  const list = async (from: number, max: number, width: number, ok: (v: number) => boolean) => {
+    const out: number[] = [];
+    let missed = 0;
+    for (let i = 0; i < max && missed < 3; i++) {
+      if (scanBlocked()) throw new ScanStop(scanBlocked()!);
+      const id = (from + i).toString(16).toUpperCase().padStart(4, '0');
+      const data = payload(await ask(raw, `22${id}`));
+      await sleep(40);
+      const v = data && data.startsWith(`62${id}`) && data.length === 6 + width ? parseInt(data.slice(6), 16) : NaN;
+      if (ok(v)) {
+        out.push(v);
+        missed = 0;
+      } else missed++;
+    }
+    return out;
+  };
+  const cells = await list(layout.cells.from, layout.cells.max, 4, (v) => v > 1500 && v < 5000);
+  if (cells.length < 8) return null;
+  // 41 (25 °C) on every unused input, so only what differs from the standard's "no sensor" zero is kept
+  const temps = await list(layout.temps.from, layout.temps.max, 2, (v) => v > 0 && v < 140);
+  return { cells, temps };
+}
+
+export interface PackSummary {
+  count: number;
+  /** volts */
+  high: number;
+  low: number;
+  /** millivolts between the highest and the lowest cell */
+  spread: number;
+  verdict: { text: string; tone: 'ok' | 'warn' | 'bad' };
+  /** °C, lowest and highest sensor; null when the unit gave none */
+  temp: { low: number; high: number } | null;
+}
+
+export function packSummary(p: Pack): PackSummary {
+  const high = Math.max(...p.cells);
+  const low = Math.min(...p.cells);
+  const spread = high - low;
+  const verdict: PackSummary['verdict'] =
+    spread <= 30
+      ? { text: 'Cells are even. Fine.', tone: 'ok' }
+      : spread <= 80
+        ? { text: 'Cells are a little uneven. Normal when nearly full or nearly empty.', tone: 'warn' }
+        : { text: 'Cells are uneven. The battery % can drop quickly when low.', tone: 'bad' };
+  const t = p.temps.map((v) => v - 40);
+  return {
+    count: p.cells.length,
+    high: high / 1000,
+    low: low / 1000,
+    spread,
+    verdict,
+    temp: t.length ? { low: Math.min(...t), high: Math.max(...t) } : null,
+  };
+}
+
 export interface Diagnosis {
   /** when the check ran (ms) */
   at: number;
+  /** the drive battery's cells, on cars whose battery unit gives them */
+  pack?: Pack | null;
   /** 12 V battery as the adapter measures it */
   volts: number | null;
   /** standard values of the unit that reports the battery % */
@@ -729,7 +803,18 @@ export async function diagnose(onStep?: (step: string) => void): Promise<Diagnos
       units.push(unit);
       note(`unit ${address}: ${unit.name ?? 'no name'}`);
     }
-    return { at: Date.now(), volts, values, units } as Diagnosis;
+    let pack: Pack | null = null;
+    for (const u of units) {
+      const layout = u.part ? PACKS.find((k) => k.part.test(u.part!)) : undefined;
+      if (!layout) continue;
+      onStep?.('Battery cells');
+      await adapter(raw, `ATSH${u.address}`);
+      await sleep(80);
+      pack = await readPack(raw, layout);
+      if (pack) note(`battery cells: ${pack.cells.length}, sensors: ${pack.temps.length}`);
+      break;
+    }
+    return { at: Date.now(), volts, values, units, pack } as Diagnosis;
   });
   await kv.setItem(DIAG_KEY, JSON.stringify(result));
   return result;
