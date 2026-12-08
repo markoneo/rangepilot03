@@ -74,6 +74,8 @@
     <button id="quick">Quick check (about 1 minute)</button>
     <button id="full" class="second">Full scan (about 4 minutes)</button>
     <button id="watch" class="second">Live values</button>
+    <button id="s7" class="second">Forthing S7: battery read (about 1 minute)</button>
+    <button id="s7live" class="second">Forthing S7: live battery values</button>
     <button id="stop" class="stop" hidden>Stop</button>
     <div id="bar"><i></i></div>
     <label for="ids">Values for "Live values" (advanced)</label>
@@ -240,7 +242,7 @@
     $('actions').hidden = false;
   }
 
-  const BUTTONS = ['quick', 'full', 'watch', 'adv', 'sweep'];
+  const BUTTONS = ['quick', 'full', 'watch', 'adv', 'sweep', 's7', 's7live'];
   async function run(label, body) {
     if (busy) return;
     busy = true; stopAsked = false;
@@ -341,6 +343,16 @@
   }
   $('quick').onclick = () => scan('Quick check', QUICK);
   $('full').onclick = () => scan('Full scan', FULL);
+  // Forthing S7 battery unit (7E2): the blocks that answered in the whole-unit scan. 1EFE (a serial number) is not asked.
+  $('s7').onclick = () => {
+    const ids = [...range(0x1E00, 0x1EFD), ...range(0xB070, 0xB0CF), ...range(0x0B00, 0x0B07), ...range(0xAD30, 0xAD45)];
+    scan('Forthing S7 battery unit', ids, '7E2');
+  };
+  $('s7live').onclick = () => {
+    $('unit').value = '7E2';
+    $('ids').value = '1EA0,1EA1,1EA2,1EA6,1EA7,1EA8,1EC0,1EC1,1EDC,1EDD,B09B,B09C';
+    $('watch').click();
+  };
   $('sweep').onclick = () => {
     const unit = $('unit').value.trim().toUpperCase();
     if (!/^7E[0-7]$/.test(unit)) { status('Give a unit (7E0 to 7E7).', 'bad'); return; }
@@ -367,7 +379,9 @@
     const ids = $('ids').value.toUpperCase().split(/[\s,;]+/).filter((s) => /^[0-9A-F]{4}$/.test(s) && s !== 'F190').slice(0, 12);
     if (!ids.length) throw new Error('No values to read.');
     const { found, before } = await begin();
-    const unit = found[0];
+    const asked = $('unit').value.trim().toUpperCase();
+    if (asked && !found.includes(asked)) throw new Error(`Unit ${asked} did not answer the standard question, so it is not read.`);
+    const unit = asked || found[0];
     await send('ATH0'); await send(`ATSH${unit}`);
     lines.push('', `unit ${unit}: ${ids.join(' ')}`);
     $('live').hidden = false;
