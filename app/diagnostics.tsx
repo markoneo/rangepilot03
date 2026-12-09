@@ -180,7 +180,7 @@ export default function DiagnosticsScreen() {
             {pack && (
               <Card>
                 <Label>Drive battery</Label>
-                <Row name="Cells" value={`${pack.count}`} />
+                <Row name="Cells read" value={`${pack.count}`} />
                 <Row name="Highest cell" value={`${pack.high.toFixed(3)} V`} />
                 <Row name="Lowest cell" value={`${pack.low.toFixed(3)} V`} />
                 <Row name="Difference" value={`${pack.spread} mV`} color={TONE[pack.verdict.tone]} />
