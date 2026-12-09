@@ -681,6 +681,21 @@ export interface PackSummary {
   verdict: { text: string; tone: 'ok' | 'warn' | 'bad' };
   /** °C, lowest and highest sensor; null when the unit gave none */
   temp: { low: number; high: number } | null;
+  /** Cold / OK / Hot, with what it means for the driver */
+  tempVerdict: { label: string; text: string; tone: 'ok' | 'warn' | 'bad' } | null;
+}
+
+/**
+ * How the battery's temperature reads for a driver. The coldest sensor decides
+ * "cold" and the warmest "hot": a lithium iron phosphate pack gives less range
+ * and charges slowly below about 10 °C, and should not be fast-charged hot.
+ */
+export function batteryTempVerdict(low: number, high: number): NonNullable<PackSummary['tempVerdict']> {
+  if (high >= 50) return { label: 'Hot', text: 'Hot. Let it cool before fast charging or hard driving.', tone: 'bad' };
+  if (high >= 42) return { label: 'Warm', text: 'Warm. Fine to drive; fast charging may be slowed by the car.', tone: 'warn' };
+  if (low < 0) return { label: 'Very cold', text: 'Very cold. Clearly less range, and charging starts slowly.', tone: 'bad' };
+  if (low < 10) return { label: 'Cold', text: 'Cold. Expect less range and slower charging until it warms up.', tone: 'warn' };
+  return { label: 'OK', text: 'OK. A good temperature for driving and charging.', tone: 'ok' };
 }
 
 export function packSummary(p: Pack): PackSummary {
@@ -701,6 +716,7 @@ export function packSummary(p: Pack): PackSummary {
     spread,
     verdict,
     temp: t.length ? { low: Math.min(...t), high: Math.max(...t) } : null,
+    tempVerdict: t.length ? batteryTempVerdict(Math.min(...t), Math.max(...t)) : null,
   };
 }
 

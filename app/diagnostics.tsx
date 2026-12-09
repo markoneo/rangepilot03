@@ -184,13 +184,19 @@ export default function DiagnosticsScreen() {
                 <Row name="Highest cell" value={`${pack.high.toFixed(3)} V`} />
                 <Row name="Lowest cell" value={`${pack.low.toFixed(3)} V`} />
                 <Row name="Difference" value={`${pack.spread} mV`} color={TONE[pack.verdict.tone]} />
-                {pack.temp && (
-                  <Row
-                    name="Battery temperature"
-                    value={pack.temp.low === pack.temp.high ? `${pack.temp.low} °C` : `${pack.temp.low} to ${pack.temp.high} °C`}
-                  />
+                <Row name="Cell balance" value={pack.verdict.text} color={TONE[pack.verdict.tone]} />
+                {pack.temp && pack.tempVerdict && (
+                  <>
+                    <Row
+                      name="Battery temperature"
+                      value={`${pack.tempVerdict.label} · ${
+                        pack.temp.low === pack.temp.high ? `${pack.temp.low} °C` : `${pack.temp.low} to ${pack.temp.high} °C`
+                      }`}
+                      color={TONE[pack.tempVerdict.tone]}
+                    />
+                    <Text style={styles.small}>{pack.tempVerdict.text}</Text>
+                  </>
                 )}
-                <Row name="Verdict" value={pack.verdict.text} color={TONE[pack.verdict.tone]} />
                 <Text style={styles.small}>As read at the last check, with the car parked.</Text>
               </Card>
             )}
