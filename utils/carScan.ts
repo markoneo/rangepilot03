@@ -671,6 +671,60 @@ async function readPack(raw: ObdRaw, layout: (typeof PACKS)[number]): Promise<Pa
   return { cells, temps };
 }
 
+// ---- battery temperature outside the parked check (utils/packTemp.ts) ----
+
+/**
+ * Finds the battery unit of a car whose layout is known: the standard question
+ * to all units, then each that answers is asked for its part number. Returns
+ * its address, or null. Only asked with the car standing.
+ */
+export async function findPackUnit(raw: ObdRaw): Promise<string | null> {
+  await raw.send('ATH1');
+  await raw.send('ATSH7DF');
+  const answer = await raw.send('0100', 8000);
+  const senders = new Set<string>();
+  for (const t of answer.split(/\s+/)) {
+    const hit = t.match(/^(7E[89A-F])[0-9A-F]{4,}$/);
+    if (hit) senders.add(hit[1]);
+  }
+  await raw.send('ATH0');
+  for (const sender of [...senders].sort()) {
+    const address = (parseInt(sender, 16) - 8).toString(16).toUpperCase();
+    await raw.send(`ATSH${address}`);
+    await sleep(80);
+    const part = await ident(raw, 'F187');
+    if (part && PACKS.some((k) => k.part.test(printable(part)))) return address;
+  }
+  return null;
+}
+
+/**
+ * The battery's temperature sensors, read from the unit at `address`: twenty
+ * short read requests, nothing else. Null when the unit does not give them
+ * (another car), so the caller stops asking.
+ */
+export async function readPackTemps(raw: ObdRaw, address: string): Promise<{ low: number; high: number } | null> {
+  if (!/^7E[0-7]$/.test(address)) return null;
+  await raw.send(`ATSH${address}`);
+  await sleep(60);
+  const { from, max } = PACKS[0].temps;
+  const out: number[] = [];
+  let missed = 0;
+  for (let i = 0; i < max && missed < 3; i++) {
+    const id = (from + i).toString(16).toUpperCase().padStart(4, '0');
+    const a = await raw.send(`22${id}`, 2000);
+    if (TROUBLE.test(a)) return null;
+    const data = payload(a);
+    const v = data && data.startsWith(`62${id}`) && data.length === 8 ? parseInt(data.slice(6), 16) : NaN;
+    if (v > 0 && v < 140) {
+      out.push(v - 40);
+      missed = 0;
+    } else missed++;
+    await sleep(40);
+  }
+  return out.length >= 4 ? { low: Math.min(...out), high: Math.max(...out) } : null;
+}
+
 export interface PackSummary {
   count: number;
   /** volts */
@@ -828,6 +882,8 @@ export async function diagnose(onStep?: (step: string) => void): Promise<Diagnos
       await sleep(80);
       pack = await readPack(raw, layout);
       if (pack) note(`battery cells: ${pack.cells.length}, sensors: ${pack.temps.length}`);
+      // the drive screen reads the temperature from the same unit (utils/packTemp.ts)
+      if (pack) await kv.setItem('ev_pack_unit', u.address);
       break;
     }
     return { at: Date.now(), volts, values, units, pack } as Diagnosis;

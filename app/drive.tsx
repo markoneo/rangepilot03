@@ -15,9 +15,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { keepScreenOn, allowScreenOff } from '@/utils/screenAwake';
-import { ChevronDown, Pause, Play, Flag, Zap, MapPinOff, MapPin, X, Sparkles, Search, Snowflake, Power, Minus, Plus, Navigation } from 'lucide-react-native';
+import { ChevronDown, Pause, Play, Flag, Zap, MapPinOff, MapPin, X, Sparkles, Search, Snowflake, Thermometer, Power, Minus, Plus, Navigation } from 'lucide-react-native';
 import { COLD_LIMIT_C, coldNoteSeenToday, markColdNoteSeen } from '@/utils/weather';
 import { ColdChip, COLD_BLUE } from '@/components/ColdChip';
+import { BatteryTempChip, batteryTempColor } from '@/components/BatteryTempChip';
+import { getPackTemp, packTempNotice, subscribePackTemp } from '@/utils/packTemp';
 import { ChargeSheet } from '@/components/ChargeSheet';
 import { Popup } from '@/components/Popup';
 import { ObdCarReport } from '@/components/ObdCarReport';
@@ -84,6 +86,10 @@ export default function DriveScreen() {
   const pendingRef = useRef<number | null>(null);
   const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [coldOpen, setColdOpen] = useState(false);
+  const [packTemp, setPackTemp] = useState(getPackTemp());
+  const [battOpen, setBattOpen] = useState(false);
+  useEffect(() => subscribePackTemp(() => setPackTemp(getPackTemp())), []);
+  const batt = packTempNotice(packTemp);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [chargePrompt, setChargePrompt] = useState<{ from: number; to: number } | null>(null);
   const [chargeSheet, setChargeSheet] = useState(false);
@@ -454,10 +460,16 @@ export default function DriveScreen() {
             </Text>
             <Text style={styles.flankLabel}>km driven</Text>
           </View>
-          {cold && (
+          {batt ? (
             <View style={styles.coldSpot}>
-              <ColdChip tempC={snap.outsideTempC!} onPress={() => setColdOpen(true)} />
+              <BatteryTempChip label={batt.label} shown={batt.shown} tone={batt.tone} onPress={() => setBattOpen(true)} />
             </View>
+          ) : (
+            cold && (
+              <View style={styles.coldSpot}>
+                <ColdChip tempC={snap.outsideTempC!} onPress={() => setColdOpen(true)} />
+              </View>
+            )
           )}
         </View>
 
@@ -682,6 +694,16 @@ export default function DriveScreen() {
           <Text style={[styles.ctrlText, { color: C.red }]}>Finish</Text>
         </TouchableOpacity>
       </View>
+
+      <Popup
+        visible={battOpen && !!batt && !bgWarning}
+        tone={batt ? batteryTempColor(batt.tone, batt.shown) : COLD_BLUE}
+        icon={<Thermometer size={26} color={batt ? batteryTempColor(batt.tone, batt.shown) : COLD_BLUE} />}
+        title={batt && packTemp ? `Battery ${packTemp.low === packTemp.high ? `${packTemp.low} °C` : `${packTemp.low} to ${packTemp.high} °C`}` : 'Battery temperature'}
+        body={batt ? `${batt.text} Read from the car's battery sensors.` : undefined}
+        primary={{ label: 'OK', onPress: () => setBattOpen(false) }}
+        onDismiss={() => setBattOpen(false)}
+      />
 
       <Popup
         visible={coldOpen && cold && !bgWarning}
