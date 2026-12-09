@@ -22,6 +22,6 @@ export function BatteryTempChip({ label, shown, tone, onPress }: { label: string
 }
 
 const s = StyleSheet.create({
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, marginLeft: 8 },
-  text: { fontFamily: F.semibold, fontSize: 12.5 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  text: { fontFamily: F.semibold, fontSize: 13.5 },
 });

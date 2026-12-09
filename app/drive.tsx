@@ -460,18 +460,19 @@ export default function DriveScreen() {
             </Text>
             <Text style={styles.flankLabel}>km driven</Text>
           </View>
-          {batt ? (
+          {cold && !batt && (
             <View style={styles.coldSpot}>
-              <BatteryTempChip label={batt.label} shown={batt.shown} tone={batt.tone} onPress={() => setBattOpen(true)} />
+              <ColdChip tempC={snap.outsideTempC!} onPress={() => setColdOpen(true)} />
             </View>
-          ) : (
-            cold && (
-              <View style={styles.coldSpot}>
-                <ColdChip tempC={snap.outsideTempC!} onPress={() => setColdOpen(true)} />
-              </View>
-            )
           )}
         </View>
+
+        {/* battery temperature, centred under the dial, when the car gives it and it is not OK */}
+        {batt && (
+          <View style={styles.battSpot}>
+            <BatteryTempChip label={batt.label} shown={batt.shown} tone={batt.tone} onPress={() => setBattOpen(true)} />
+          </View>
+        )}
 
         {/* Reserve: range to 10 %, to 20 %, or to empty */}
         <View style={styles.seg} accessibilityRole="radiogroup">
@@ -1084,6 +1085,7 @@ const styles = StyleSheet.create({
   },
   heroTop: { flexDirection: 'row', alignItems: 'center' },
   coldSpot: { position: 'absolute', top: 0, right: 0 },
+  battSpot: { alignItems: 'center', marginTop: -2, marginBottom: 2 },
   chargeSpot: { position: 'absolute', left: -12, top: 132, width: 88, alignItems: 'center' },
   flank: { position: 'absolute', top: 40, width: 84, alignItems: 'center' },
   flankValue: { fontSize: 34, lineHeight: 38, fontFamily: F.display, color: C.text, letterSpacing: -1.4 },
