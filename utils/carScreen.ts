@@ -1,6 +1,8 @@
 import { bg, inBackground } from './bgStats';
 import { AppState as RNAppState, Platform } from 'react-native';
 import * as Trip from './tripTracker';
+import { getPackTemp } from './packTemp';
+import { batteryTempVerdict } from './carScan';
 import { loadAppState, loadCarSettings, loadPrefs, savePrefs } from './storage';
 import { destinationRemainingKm, rangeFor } from './trackCore';
 import { estimateArrival, loadRecentPlaces, rememberPlace } from './maps';
@@ -211,6 +213,8 @@ async function sync(force = false) {
         per10Km: snap.consumption > 0 ? (trip.batteryCapacity * 0.1 * 100) / snap.consumption : 0,
         drivenKm: snap.distanceKm,
         drivenMin: snap.elapsedSec / 60,
+        ...carConsRow(snap),
+        ...carBattTemp(),
         capacityKwh: trip.batteryCapacity,
         driving: true,
         reserve: snap.reservePercent,
@@ -261,6 +265,9 @@ async function sync(force = false) {
       state.consumption.toFixed(1),
       Math.round(state.per10Km),
       Math.round(state.drivenKm),
+      state.consTitle ?? '',
+      state.consText ?? '',
+      state.battTemp ?? '',
       state.alert,
       state.capacityKwh,
       state.driving,
@@ -291,6 +298,30 @@ async function sync(force = false) {
 }
 
 /** Hand the latest state to the car screen right away (after a setting that it shows was changed). */
+/** Battery temperature for the car screen's ring, always shown when the car gives it (green when it is fine). */
+function carBattTemp(): { battTemp: string; battTone: 'cold' | 'ok' | 'warm' | 'hot' | '' } {
+  const t = getPackTemp();
+  if (!t) return { battTemp: '', battTone: '' };
+  const v = batteryTempVerdict(t.low, t.high);
+  const hotSide = t.high >= 42;
+  const shown = hotSide ? t.high : t.low;
+  const tone = v.tone === 'ok' ? 'ok' : hotSide ? (v.tone === 'bad' ? 'hot' : 'warm') : 'cold';
+  return { battTemp: `${Math.round(shown)} °C · ${v.label}`, battTone: tone };
+}
+
+/** The car screen's consumption row when the car counts its own energy: now on top, the drive under it. */
+function carConsRow(snap: Trip.Snapshot): { consTitle: string; consText: string } {
+  if (!snap.obdLive || snap.carKwh == null) return { consTitle: '', consText: '' };
+  const now =
+    snap.carNowCons != null
+      ? `${snap.carNowCons.toFixed(1)} kWh/100 km now`
+      : snap.carNowKw != null
+        ? `${snap.carNowKw.toFixed(1)} kW now`
+        : 'Consumption';
+  const avg = snap.carAvgCons != null ? `average ${snap.carAvgCons.toFixed(1)} · ` : '';
+  return { consTitle: now, consText: `${avg}${snap.carKwh.toFixed(1)} kWh this drive` };
+}
+
 export function refreshCarScreen() {
   if (Platform.OS === 'android' && carScreenAvailable) sync(true);
 }

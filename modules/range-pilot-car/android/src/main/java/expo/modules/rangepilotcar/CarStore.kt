@@ -33,6 +33,12 @@ class CarState(
   /** km and minutes of the drive in progress; 0 when none */
   val drivenKm: Double,
   val drivenMin: Double,
+  /** consumption row as the phone worded it (cars that count their own energy), or "" for the standard row */
+  val consTitle: String,
+  val consText: String,
+  /** battery temperature for the ring ("9 °C · Cold") and its tone: cold, ok, warm or hot; "" when the car gives none */
+  val battTemp: String,
+  val battTone: String,
   /** "battery dropping fast" warning from the phone app, or "" */
   val alert: String,
   val capacityKwh: Double,
@@ -162,6 +168,10 @@ object CarStore {
         per10Km = o.optDouble("per10Km", 0.0),
         drivenKm = o.optDouble("drivenKm", 0.0),
         drivenMin = o.optDouble("drivenMin", 0.0),
+        consTitle = o.optString("consTitle", ""),
+        consText = o.optString("consText", ""),
+        battTemp = o.optString("battTemp", ""),
+        battTone = o.optString("battTone", ""),
         alert = o.optString("alert", ""),
         capacityKwh = capacity,
         driving = o.optBoolean("driving", false),

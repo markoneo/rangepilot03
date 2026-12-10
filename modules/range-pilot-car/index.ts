@@ -20,6 +20,12 @@ export interface CarState {
   /** km driven on the drive in progress, and its minutes; 0 when no drive is running */
   drivenKm: number;
   drivenMin: number;
+  /** the consumption row in the phone's words (consumption now, average under it), or "" for the standard row */
+  consTitle?: string;
+  consText?: string;
+  /** battery temperature shown in the ring ("9 °C · Cold") and its tone, or "" when the car gives none */
+  battTemp?: string;
+  battTone?: 'cold' | 'ok' | 'warm' | 'hot' | '';
   /** "battery dropping fast" warning to show on the car screen, or "" */
   alert: string;
   capacityKwh: number;

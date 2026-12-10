@@ -71,7 +71,7 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
   private fun key(s: CarState?): String {
     if (s == null) return "none"
     return Math.round(s.battery).toString() + "|" + Math.round(s.rangeKm) + "|" +
-      String.format(Locale.US, "%.1f", s.consumption) + "|" + Math.round(s.per10Km) + "|" + Math.round(s.drivenKm) + "|" + s.alert + "|" + Math.round(s.usable) + "|" + s.driving +
+      String.format(Locale.US, "%.1f", s.consumption) + "|" + Math.round(s.per10Km) + "|" + Math.round(s.drivenKm) + "|" + s.consTitle + "|" + s.consText + "|" + s.battTemp + "|" + s.battTone + "|" + s.alert + "|" + Math.round(s.usable) + "|" + s.driving +
       "|" + s.reserve + "|" + s.obd + "|" + CarStore.pendingReserve(carContext) +
       "|" + (s.dest?.place?.name ?: "") + "|" + Math.round(s.dest?.arrivalPct ?: 0.0) + "|" + (s.dest?.status ?: "") +
       "|" + Math.round(s.dest?.remainingKm ?: 0.0) +
@@ -138,8 +138,10 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
         val title = "Arrival " + (if (pct < 0) "\u2212" + (-pct) else pct.toString()) + "%"
         pane.addRow(Row.Builder().setTitle(title).addText(line).build())
       }
+      // cars that count their own energy: consumption now, with the drive's average under it
       pane.addRow(
-        row(String.format(Locale.US, "%.1f kWh/100 km", state.consumption), "$per10 km per 10% of battery")
+        if (state.consTitle.isNotEmpty()) row(state.consTitle, state.consText)
+        else row(String.format(Locale.US, "%.1f kWh/100 km", state.consumption), "$per10 km per 10% of battery")
       )
       // km of this drive, large enough to read; the car allows four rows, so it gives way to a warning
       val rows = 2 + (if (state.alert.isNotEmpty()) 1 else 0) + (if (to != null && showTo) 1 else 0)
@@ -147,7 +149,7 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
         pane.addRow(row(Math.round(state.drivenKm).toString() + " km driven", "this drive · " + duration(state.drivenMin)))
       }
       if (carContext.carAppApiLevel >= 4) {
-        val icon = dash(battery, state.usable, state.speedBand, state.charging)
+        val icon = dash(battery, state.usable, state.speedBand, state.charging, state.battTemp, state.battTone)
         if (icon != null) pane.setImage(icon)
       }
 
@@ -257,11 +259,11 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
   }
 
   /** The picture; drawn again only when what it shows has changed. */
-  private fun dash(battery: Long, usable: Double, speedBand: Int, charging: Boolean): CarIcon? {
-    val k = battery.toString() + "|" + RingImage.ringColor(usable) + "|" + speedBand + "|" + charging
+  private fun dash(battery: Long, usable: Double, speedBand: Int, charging: Boolean, battTemp: String, battTone: String): CarIcon? {
+    val k = battery.toString() + "|" + RingImage.ringColor(usable) + "|" + speedBand + "|" + charging + "|" + battTemp + "|" + battTone
     if (k == imageKey && image != null) return image
     return try {
-      val icon = CarIcon.Builder(IconCompat.createWithBitmap(DashImage.draw(battery, usable, speedBand, charging))).build()
+      val icon = CarIcon.Builder(IconCompat.createWithBitmap(DashImage.draw(battery, usable, speedBand, charging, battTemp, battTone))).build()
       image = icon
       imageKey = k
       icon

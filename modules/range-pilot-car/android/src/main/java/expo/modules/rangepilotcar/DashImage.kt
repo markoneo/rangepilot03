@@ -33,6 +33,7 @@ object DashImage {
   private const val RED = 0xFFEF4444.toInt()
   private const val YELLOW = 0xFFFFB02E.toInt()
   private const val BAR_OFF = 0xFF33383E.toInt()
+  private const val COLD = 0xFF7DD3FC.toInt()
 
   private const val FAR = 0xFF1C212A.toInt()
   private const val SNOW = 0xFF323A47.toInt()
@@ -65,7 +66,14 @@ object DashImage {
    * @param usablePct battery above the reserve: the colour of the ring
    * @param speedBand 0..3, see [speedBand]
    */
-  fun draw(batteryPct: Long, usablePct: Double, speedBand: Int, charging: Boolean): Bitmap {
+  fun draw(
+    batteryPct: Long,
+    usablePct: Double,
+    speedBand: Int,
+    charging: Boolean,
+    battTemp: String = "",
+    battTone: String = ""
+  ): Bitmap {
     val bmp = Bitmap.createBitmap(PIXELS, PIXELS, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     c.scale(PIXELS / SIZE.toFloat(), PIXELS / SIZE.toFloat())
@@ -117,7 +125,25 @@ object DashImage {
     c.drawText("%", left + nw + 8f, base, p)
     p.textSize = big
     c.drawText(number, left, base, p)
-    if (charging) bolt(c, p, cx - 55f, cy + 170f, 110f, GREEN)
+    if (battTemp.isEmpty()) {
+      if (charging) bolt(c, p, cx - 55f, cy + 170f, 110f, GREEN)
+      return bmp
+    }
+    // battery temperature in the lower part of the ring, in its colour; the charging bolt moves up beside the number's foot
+    if (charging) bolt(c, p, cx - 36f, cy + 118f, 72f, GREEN)
+    p.typeface = bold
+    p.textAlign = Paint.Align.CENTER
+    p.color = when (battTone) {
+      "cold" -> COLD
+      "warm" -> AMBER
+      "hot" -> RED
+      else -> GREEN
+    }
+    p.textSize = 58f
+    // never wider than the ring leaves room for at that height
+    while (p.measureText(battTemp) > 430f && p.textSize > 36f) p.textSize -= 2f
+    c.drawText(battTemp, cx, cy + 252f, p)
+    p.textAlign = Paint.Align.LEFT
     return bmp
   }
 
