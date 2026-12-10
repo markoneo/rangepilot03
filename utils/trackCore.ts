@@ -81,6 +81,8 @@ export interface TripState {
    * car's % moves over distance, so hills and regeneration are included.
    */
   obd?: { live: boolean; samples: { km: number; soc: number; low?: number }[] };
+  /** net energy the car's battery unit counted this drive (regeneration taken off), on cars that give it */
+  energy?: { kwh: number; fromKm: number; samples: { km: number; at: number; kwh: number }[] };
   /** the car's battery % fell unusually fast: where, how much over which distance, and whether the driver has seen it */
   fastDrop?: { km: number; at: number; pct: number; overKm: number; seen: boolean } | null;
   /** latest outside temperature (°C) */
@@ -560,6 +562,14 @@ export interface Snapshot {
   speedBasisKmh: number;
   /** battery % is coming live from the car */
   obdLive: boolean;
+  /** from the car's own energy counters, null on cars without them: kWh this drive (net) */
+  carKwh: number | null;
+  /** kWh/100 km over this drive */
+  carAvgCons: number | null;
+  /** kWh/100 km over about the last minute; null when standing or not measured yet */
+  carNowCons: number | null;
+  /** kW over about the last minute (below zero: regenerating) */
+  carNowKw: number | null;
   /** consumption on a level road; a route's climbs and descents are added separately */
   flatConsumption: number;
   /** kWh/100 km the car really used over the last km (OBD only); null until there is enough distance */
@@ -664,6 +674,39 @@ const FAST_DROP_KM = 2;
 const FAST_DROP_BELOW_PCT = 30;
 /** after a warning, the next one comes no sooner than this many km later */
 const FAST_DROP_AGAIN_KM = 5;
+
+/** Net energy since the last reading of the car's counters (kWh; below zero while regenerating). */
+export function carEnergy(s: TripState, deltaKwh: number, now: number) {
+  if (!isFinite(deltaKwh)) return;
+  if (!s.energy) {
+    // the first reading only marks where counting starts: its energy was used before this point
+    s.energy = { kwh: 0, fromKm: s.distanceKm, samples: [{ km: s.distanceKm, at: now, kwh: 0 }] };
+    return;
+  }
+  const e = s.energy;
+  e.kwh += deltaKwh;
+  e.samples.push({ km: s.distanceKm, at: now, kwh: e.kwh });
+  // about the last three minutes are enough for "now"
+  while (e.samples.length > 2 && now - e.samples[1].at > 180_000) e.samples.shift();
+}
+
+/** "Now": from the reading nearest to a minute ago up to the last one. */
+function carNow(s: TripState, now: number): { cons: number | null; kw: number } | null {
+  const list = s.energy?.samples;
+  if (!list || list.length < 2) return null;
+  const end = list[list.length - 1];
+  if (now - end.at > 45_000) return null; // stale: the counters are not being read
+  let from = list[list.length - 2];
+  for (let i = list.length - 2; i >= 0; i--) {
+    from = list[i];
+    if (end.at - list[i].at >= 55_000) break;
+  }
+  const hours = (end.at - from.at) / 3_600_000;
+  if (hours < 20 / 3600) return null;
+  const kwh = end.kwh - from.kwh;
+  const km = end.km - from.km;
+  return { cons: km >= 0.2 ? Math.max(-99, Math.min(99, (kwh / km) * 100)) : null, kw: kwh / hours };
+}
 
 /** A battery % read from the car. No learning by speed here: the car is the truth. */
 export function obdBattery(s: TripState, value: number, now: number) {
@@ -797,6 +840,7 @@ export function snapshot(s: TripState, now: number): Snapshot {
       recentKm = Math.round(recent.km);
     }
   }
+  const carNowNow = carNow(s, now);
   const usableBattery = Math.max(0, battery - s.reservePercent);
   const elapsedSec = Math.floor(activeMs(s, now) / 1000);
   const movingSec = Math.floor(s.movingMs / 1000);
@@ -815,6 +859,13 @@ export function snapshot(s: TripState, now: number): Snapshot {
     consumption,
     speedBasisKmh: Math.round(ensureSpeedModel(s).ema),
     obdLive,
+    carKwh: s.energy ? Math.round(s.energy.kwh * 100) / 100 : null,
+    carAvgCons:
+      s.energy && s.distanceKm - s.energy.fromKm >= 1
+        ? Math.round(Math.max(-99, Math.min(99, (s.energy.kwh / (s.distanceKm - s.energy.fromKm)) * 100)) * 10) / 10
+        : null,
+    carNowCons: carNowNow && carNowNow.cons != null ? Math.round(carNowNow.cons * 10) / 10 : null,
+    carNowKw: carNowNow ? Math.round(carNowNow.kw * 10) / 10 : null,
     flatConsumption,
     recentConsumption,
     recentKm,

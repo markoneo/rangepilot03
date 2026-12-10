@@ -329,6 +329,8 @@ export default function DriveScreen() {
 
   const paused = snap.phase === 'paused';
   const obdLive = obdState.live;
+  // the car counts its own energy (Forthing S7): the tile shows that, now and over the drive
+  const carCons = obdLive && snap.carKwh != null;
   const obdEnabled = obdState.enabled;
   const obd = obdState.obd;
   const bColor = batteryColor(snap.battery);
@@ -560,27 +562,43 @@ export default function DriveScreen() {
             activeOpacity={0.8}
             accessibilityLabel="Consumption, tap to change"
           >
-            <Text style={styles.tileTitle}>Consumption</Text>
-            <View>
-              <Text style={styles.consBig} numberOfLines={1} adjustsFontSizeToFit>
-                {(obdLive && snap.recentConsumption != null ? snap.recentConsumption : snap.consumption).toFixed(1)}
-              </Text>
-              <Text style={styles.tileUnit}>kWh/100 km</Text>
-            </View>
-            <Text
-              style={[styles.tileNote, { color: obdLive && snap.recentConsumption != null ? C.green : C.textDim }]}
-              numberOfLines={1}
-            >
-              {obdLive
-                ? snap.recentConsumption != null
-                  ? 'from car'
-                  : 'measuring…'
-                : snap.learnConfidence === 'none'
-                  ? 'preset'
-                  : snap.learnConfidence === 'low'
-                    ? 'learning'
-                    : 'learned'}
-            </Text>
+            <Text style={styles.tileTitle}>{carCons ? 'Consumption now' : 'Consumption'}</Text>
+            {carCons ? (
+              <>
+                <View>
+                  <Text style={styles.consBig} numberOfLines={1} adjustsFontSizeToFit>
+                    {snap.carNowCons != null ? snap.carNowCons.toFixed(1) : snap.carNowKw != null ? snap.carNowKw.toFixed(1) : '–'}
+                  </Text>
+                  <Text style={styles.tileUnit}>{snap.carNowCons != null || snap.carNowKw == null ? 'kWh/100 km' : 'kW'}</Text>
+                </View>
+                <Text style={[styles.tileNote, { color: C.green }]} numberOfLines={1} adjustsFontSizeToFit>
+                  {snap.carAvgCons != null ? `avg ${snap.carAvgCons.toFixed(1)}` : 'avg …'} · {(snap.carKwh ?? 0).toFixed(1)} kWh
+                </Text>
+              </>
+            ) : (
+              <>
+                <View>
+                  <Text style={styles.consBig} numberOfLines={1} adjustsFontSizeToFit>
+                    {(obdLive && snap.recentConsumption != null ? snap.recentConsumption : snap.consumption).toFixed(1)}
+                  </Text>
+                  <Text style={styles.tileUnit}>kWh/100 km</Text>
+                </View>
+                <Text
+                  style={[styles.tileNote, { color: obdLive && snap.recentConsumption != null ? C.green : C.textDim }]}
+                  numberOfLines={1}
+                >
+                  {obdLive
+                    ? snap.recentConsumption != null
+                      ? 'from car'
+                      : 'measuring…'
+                    : snap.learnConfidence === 'none'
+                      ? 'preset'
+                      : snap.learnConfidence === 'low'
+                        ? 'learning'
+                        : 'learned'}
+                </Text>
+              </>
+            )}
           </TouchableOpacity>
         </View>
         {obd.error && obd.status !== 'connected' ? <Text style={styles.obdError}>{obd.error}</Text> : null}

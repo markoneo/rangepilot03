@@ -13,7 +13,7 @@
  */
 import { kv } from './kv';
 import { getObd, obdExclusive, subscribeObd } from './obd';
-import { batteryTempVerdict, findPackUnit, readPackTemps } from './carScan';
+import { batteryTempVerdict, findPackUnit, readPackEnergy, readPackTemps } from './carScan';
 import * as Trip from './tripTracker';
 
 const UNIT_KEY = 'ev_pack_unit';
@@ -100,17 +100,74 @@ async function refresh(): Promise<void> {
   }
 }
 
+// ---- energy used, from the battery unit's own counters ----
+
+/** how often the counters are read during a drive */
+const ENERGY_EVERY_MS = 9_000;
+let lastEnergy: { outAh: number; regenAh: number; at: number } | null = null;
+let energyTry = 0;
+let energyMisses = 0;
+
+/**
+ * During a drive: reads the counters and hands the net energy since the last
+ * reading to the trip (regeneration counts back). Three read requests about
+ * every ten seconds; given up for this connection after three misses in a row.
+ */
+async function refreshEnergy(): Promise<void> {
+  if (running || givenUp || !unit || energyMisses >= 3) return;
+  const trip = Trip.getTrip();
+  if (!trip || trip.phase !== 'driving') {
+    lastEnergy = null;
+    return;
+  }
+  const obd = getObd();
+  if (obd.status !== 'connected' || obd.soc == null) return;
+  if (Date.now() - energyTry < ENERGY_EVERY_MS) return;
+  running = true;
+  energyTry = Date.now();
+  try {
+    const address = unit;
+    const read = await obdExclusive((raw) => readPackEnergy(raw, address));
+    if (!read) {
+      energyMisses++;
+      return;
+    }
+    energyMisses = 0;
+    const now = Date.now();
+    const prev = lastEnergy;
+    lastEnergy = { outAh: read.outAh, regenAh: read.regenAh, at: now };
+    if (!prev) return;
+    const dOut = read.outAh - prev.outAh; // below zero: the car was switched off and on, its counter started again
+    const dRegen = read.regenAh - prev.regenAh;
+    const seconds = (now - prev.at) / 1000;
+    // more than the car could ever move in that time is a misread, not energy
+    const limit = 0.15 * seconds + 0.2;
+    if (dOut < 0 || dRegen < 0 || dOut > limit || dRegen > limit || seconds > 300) return;
+    await Trip.addCarEnergy(((dOut - dRegen) * read.volts) / 1000);
+  } catch {
+    // adapter busy: the next battery reading tries again
+  } finally {
+    running = false;
+  }
+}
+
 subscribeObd(() => {
   const connected = getObd().status === 'connected';
   if (!connected && wasConnected) {
     // a new connection may be another car
     givenUp = false;
     lastTry = 0;
+    lastEnergy = null;
+    energyMisses = 0;
     if (temp) {
       temp = null;
       emit();
     }
   }
   wasConnected = connected;
-  if (connected) refresh().catch(() => {});
+  if (connected)
+    refresh()
+      .catch(() => {})
+      .then(() => refreshEnergy())
+      .catch(() => {});
 });

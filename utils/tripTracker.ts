@@ -13,6 +13,7 @@ import {
   applyFix,
   correctBattery,
   obdBattery,
+  carEnergy,
   ackFastDrop as coreAckFastDrop,
   setObdLive as coreSetObdLive,
   fallbackRoadKm,
@@ -338,6 +339,16 @@ export function setObdBattery(value: number) {
     if (!state) return;
     obdBattery(state, value, Date.now());
     await persist(true);
+    notify();
+  });
+}
+
+/** Net energy counted by the car since its counters were last read (kWh). */
+export function addCarEnergy(deltaKwh: number) {
+  return run(async () => {
+    if (!state || state.phase !== 'driving') return;
+    carEnergy(state, deltaKwh, Date.now());
+    await persist(false);
     notify();
   });
 }

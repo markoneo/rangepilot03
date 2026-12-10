@@ -725,6 +725,35 @@ export async function readPackTemps(raw: ObdRaw, address: string): Promise<{ low
   return out.length >= 4 ? { low: Math.min(...out), high: Math.max(...out) } : null;
 }
 
+/**
+ * The battery unit's own energy counters, for consumption during a drive
+ * (Forthing S7): charge taken out since the car was switched on (1EC3) and
+ * charge regenerated over the car's life (1EDC), both in steps of 0.1 Ah, and
+ * the pack voltage (1EA2, 0.1 V). Three read requests. Null when the unit does
+ * not give them.
+ */
+export async function readPackEnergy(
+  raw: ObdRaw,
+  address: string
+): Promise<{ outAh: number; regenAh: number; volts: number } | null> {
+  if (!/^7E[0-7]$/.test(address)) return null;
+  await raw.send(`ATSH${address}`);
+  await sleep(40);
+  const value = async (id: string): Promise<number | null> => {
+    const a = await raw.send(`22${id}`, 2000);
+    if (TROUBLE.test(a)) return null;
+    const data = payload(a);
+    await sleep(30);
+    return data && data.startsWith(`62${id}`) && data.length > 6 && data.length <= 14 ? parseInt(data.slice(6), 16) : null;
+  };
+  const out = await value('1EC3');
+  if (out == null) return null;
+  const regen = await value('1EDC');
+  const v = await value('1EA2');
+  if (regen == null || v == null || v < 1500 || v > 9000) return null;
+  return { outAh: out / 10, regenAh: regen / 10, volts: v / 10 };
+}
+
 export interface PackSummary {
   count: number;
   /** volts */
