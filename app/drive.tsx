@@ -15,11 +15,14 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { keepScreenOn, allowScreenOff } from '@/utils/screenAwake';
-import { ChevronDown, Pause, Play, Flag, Zap, MapPinOff, MapPin, X, Sparkles, Search, Snowflake, Power, Minus, Plus } from 'lucide-react-native';
+import { ChevronDown, Pause, Play, Flag, Zap, MapPinOff, MapPin, X, Sparkles, Search, Snowflake, Thermometer, Power, Minus, Plus, Navigation } from 'lucide-react-native';
 import { COLD_LIMIT_C, coldNoteSeenToday, markColdNoteSeen } from '@/utils/weather';
 import { ColdChip, COLD_BLUE } from '@/components/ColdChip';
+import { BatteryTempChip, batteryTempColor } from '@/components/BatteryTempChip';
+import { getPackTemp, packTempNotice, subscribePackTemp } from '@/utils/packTemp';
 import { ChargeSheet } from '@/components/ChargeSheet';
 import { Popup } from '@/components/Popup';
+import { ObdCarReport } from '@/components/ObdCarReport';
 import { loadCharges } from '@/utils/charges';
 import { buildProfile, suggest, styleOf, seasonOf, STYLES, type Profile } from '@/utils/learnedProfile';
 import { ArrivalCard, DestinationSheet } from '@/components/destination';
@@ -30,7 +33,6 @@ import { connectObd, disconnectObd, obdOwnPicker } from '@/utils/obd';
 import { ObdPicker } from '@/components/ObdPicker';
 import { RangeRing } from '@/components/RangeRing';
 import { LiquidFill } from '@/components/LiquidFill';
-import { DriveMapHero } from '@/components/DriveMapHero';
 import { simplifyRoute } from '@/utils/routeProgress';
 import { ChargingBadge } from '@/components/ChargingBadge';
 import { getCurrentPosition, watchForeground } from '@/utils/geolocation';
@@ -79,13 +81,15 @@ export default function DriveScreen() {
   const [finishOpen, setFinishOpen] = useState(false);
   const [bgWarning, setBgWarning] = useState<'web' | 'native' | null>(null);
   const [destSheet, setDestSheet] = useState(false);
-  // with a destination set: the map view, or back to the ring view
-  const [view, setView] = useState<'map' | 'ring'>('map');
   const [obdPicker, setObdPicker] = useState(false);
   const [pendingBattery, setPendingBattery] = useState<number | null>(null);
   const pendingRef = useRef<number | null>(null);
   const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [coldOpen, setColdOpen] = useState(false);
+  const [packTemp, setPackTemp] = useState(getPackTemp());
+  const [battOpen, setBattOpen] = useState(false);
+  useEffect(() => subscribePackTemp(() => setPackTemp(getPackTemp())), []);
+  const batt = packTempNotice(packTemp);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [chargePrompt, setChargePrompt] = useState<{ from: number; to: number } | null>(null);
   const [chargeSheet, setChargeSheet] = useState(false);
@@ -325,6 +329,8 @@ export default function DriveScreen() {
 
   const paused = snap.phase === 'paused';
   const obdLive = obdState.live;
+  // the car counts its own energy (Forthing S7): the tile shows that, now and over the drive
+  const carCons = obdLive && snap.carKwh != null;
   const obdEnabled = obdState.enabled;
   const obd = obdState.obd;
   const bColor = batteryColor(snap.battery);
@@ -374,8 +380,6 @@ export default function DriveScreen() {
   const shownBattery = pendingBattery ?? snap.battery;
 
   // The round button switches the OBD connection on and off.
-  const hasMap = !!trip.destination && (trip.destination.points?.length ?? 0) > 1;
-  const mapMode = hasMap && view === 'map';
   const obdTone =
     obd.status === 'connected'
       ? { fg: C.green, ring: C.green, label: 'OBD on' }
@@ -409,69 +413,22 @@ export default function DriveScreen() {
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle} numberOfLines={1}>
-            {mapMode ? trip.destination!.name : trip.carName}
+            {trip.carName}
           </Text>
           <Text style={styles.headerSub} numberOfLines={1}>
-            {mapMode ? destLine(trip) : paused ? 'Drive paused' : 'Drive in progress'}
+            {paused ? 'Drive paused' : 'Drive in progress'}
           </Text>
         </View>
-        {hasMap ? (
-          <>
-            {/* GPS state as a dot only: the switch needs the room */}
-            <View style={[styles.gpsDot, { backgroundColor: gps.fg }]} accessibilityLabel={gps.label} />
-            <View style={styles.viewSwitch} accessibilityRole="radiogroup">
-              {(['map', 'ring'] as const).map((v) => {
-                const on = (v === 'map') === mapMode;
-                return (
-                  <TouchableOpacity
-                    key={v}
-                    style={[styles.viewBtn, on && styles.viewBtnOn]}
-                    onPress={() => {
-                      tap();
-                      setView(v);
-                    }}
-                    activeOpacity={0.8}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: on }}
-                    accessibilityLabel={v === 'map' ? 'Map view' : 'Ring view'}
-                  >
-                    <Text style={[styles.viewText, on && styles.viewTextOn]}>{v === 'map' ? 'Map' : 'Ring'}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </>
-        ) : (
           <View style={[styles.gpsPill, { backgroundColor: gps.bg }]}>
             <View style={[styles.gpsDot, { backgroundColor: gps.fg }]} />
             <Text style={[styles.gpsText, { color: gps.fg }]} numberOfLines={1}>
               {gps.label}
             </Text>
           </View>
-        )}
       </View>
 
       <Toast text={toast?.text ?? null} tone={toast?.tone} />
 
-      {mapMode ? (
-        // With a destination: everything on one screen around the route map (no scrolling)
-        <View style={[styles.mapBody, { paddingBottom: 92 + insets.bottom }]}>
-          <DriveMapHero
-            trip={trip}
-            snap={snap}
-            paused={paused}
-            shownBattery={shownBattery}
-            obdLive={obdLive}
-            charging={obd.charging}
-            obdSupported={obdState.supported}
-            obdTone={obdTone}
-            onObd={onObdButton}
-            onBattery={() => setBatterySheet(true)}
-            onConsumption={() => setConsSheet(true)}
-            onChangeDestination={() => setDestSheet(true)}
-          />
-        </View>
-      ) : (
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingBottom: 120 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
@@ -505,12 +462,19 @@ export default function DriveScreen() {
             </Text>
             <Text style={styles.flankLabel}>km driven</Text>
           </View>
-          {cold && (
+          {cold && !batt && (
             <View style={styles.coldSpot}>
               <ColdChip tempC={snap.outsideTempC!} onPress={() => setColdOpen(true)} />
             </View>
           )}
         </View>
+
+        {/* battery temperature, centred under the dial, when the car gives it and it is not OK */}
+        {batt && (
+          <View style={styles.battSpot}>
+            <BatteryTempChip label={batt.label} shown={batt.shown} tone={batt.tone} onPress={() => setBattOpen(true)} />
+          </View>
+        )}
 
         {/* Reserve: range to 10 %, to 20 %, or to empty */}
         <View style={styles.seg} accessibilityRole="radiogroup">
@@ -598,30 +562,47 @@ export default function DriveScreen() {
             activeOpacity={0.8}
             accessibilityLabel="Consumption, tap to change"
           >
-            <Text style={styles.tileTitle}>Consumption</Text>
-            <View>
-              <Text style={styles.consBig} numberOfLines={1} adjustsFontSizeToFit>
-                {(obdLive && snap.recentConsumption != null ? snap.recentConsumption : snap.consumption).toFixed(1)}
-              </Text>
-              <Text style={styles.tileUnit}>kWh/100 km</Text>
-            </View>
-            <Text
-              style={[styles.tileNote, { color: obdLive && snap.recentConsumption != null ? C.green : C.textDim }]}
-              numberOfLines={1}
-            >
-              {obdLive
-                ? snap.recentConsumption != null
-                  ? 'from car'
-                  : 'measuring…'
-                : snap.learnConfidence === 'none'
-                  ? 'preset'
-                  : snap.learnConfidence === 'low'
-                    ? 'learning'
-                    : 'learned'}
-            </Text>
+            <Text style={styles.tileTitle}>{carCons ? 'Consumption now' : 'Consumption'}</Text>
+            {carCons ? (
+              <>
+                <View>
+                  <Text style={styles.consBig} numberOfLines={1} adjustsFontSizeToFit>
+                    {snap.carNowCons != null ? snap.carNowCons.toFixed(1) : snap.carNowKw != null ? snap.carNowKw.toFixed(1) : '–'}
+                  </Text>
+                  <Text style={styles.tileUnit}>{snap.carNowCons != null || snap.carNowKw == null ? 'kWh/100 km' : 'kW'}</Text>
+                </View>
+                <Text style={[styles.tileNote, { color: C.green }]} numberOfLines={1} adjustsFontSizeToFit>
+                  {snap.carAvgCons != null ? `avg ${snap.carAvgCons.toFixed(1)}` : 'avg …'} · {(snap.carKwh ?? 0).toFixed(1)} kWh
+                </Text>
+              </>
+            ) : (
+              <>
+                <View>
+                  <Text style={styles.consBig} numberOfLines={1} adjustsFontSizeToFit>
+                    {(obdLive && snap.recentConsumption != null ? snap.recentConsumption : snap.consumption).toFixed(1)}
+                  </Text>
+                  <Text style={styles.tileUnit}>kWh/100 km</Text>
+                </View>
+                <Text
+                  style={[styles.tileNote, { color: obdLive && snap.recentConsumption != null ? C.green : C.textDim }]}
+                  numberOfLines={1}
+                >
+                  {obdLive
+                    ? snap.recentConsumption != null
+                      ? 'from car'
+                      : 'measuring…'
+                    : snap.learnConfidence === 'none'
+                      ? 'preset'
+                      : snap.learnConfidence === 'low'
+                        ? 'learning'
+                        : 'learned'}
+                </Text>
+              </>
+            )}
           </TouchableOpacity>
         </View>
         {obd.error && obd.status !== 'connected' ? <Text style={styles.obdError}>{obd.error}</Text> : null}
+        <ObdCarReport />
 
         <View style={styles.perTen}>
           <Text style={styles.perTenValue}>{kmPer10.toFixed(0)} km</Text>
@@ -662,6 +643,24 @@ export default function DriveScreen() {
                 loading={routing}
                 onChange={() => setDestSheet(true)}
                 onClear={() => Trip.setDestination(null)}
+                footer={
+                  // the route itself is driven with Google Maps; this screen stays the range
+                  <TouchableOpacity
+                    style={styles.navBtn}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Navigate to ${dest.name} with Google Maps`}
+                    onPress={() => {
+                      tap();
+                      Linking.openURL(
+                        `https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lon}&travelmode=driving`
+                      ).catch(() => {});
+                    }}
+                  >
+                    <Navigation size={18} color={C.onAccent} strokeWidth={2.4} />
+                    <Text style={styles.navBtnText}>Navigate</Text>
+                  </TouchableOpacity>
+                }
               />
             );
           })()
@@ -677,7 +676,6 @@ export default function DriveScreen() {
         )}
 
       </ScrollView>
-      )}
 
       {/* Bottom controls */}
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
@@ -715,6 +713,16 @@ export default function DriveScreen() {
           <Text style={[styles.ctrlText, { color: C.red }]}>Finish</Text>
         </TouchableOpacity>
       </View>
+
+      <Popup
+        visible={battOpen && !!batt && !bgWarning}
+        tone={batt ? batteryTempColor(batt.tone, batt.shown) : COLD_BLUE}
+        icon={<Thermometer size={26} color={batt ? batteryTempColor(batt.tone, batt.shown) : COLD_BLUE} />}
+        title={batt && packTemp ? `Battery ${packTemp.low === packTemp.high ? `${packTemp.low} °C` : `${packTemp.low} to ${packTemp.high} °C`}` : 'Battery temperature'}
+        body={batt ? `${batt.text} Read from the car's battery sensors.` : undefined}
+        primary={{ label: 'OK', onPress: () => setBattOpen(false) }}
+        onDismiss={() => setBattOpen(false)}
+      />
 
       <Popup
         visible={coldOpen && cold && !bgWarning}
@@ -1095,6 +1103,7 @@ const styles = StyleSheet.create({
   },
   heroTop: { flexDirection: 'row', alignItems: 'center' },
   coldSpot: { position: 'absolute', top: 0, right: 0 },
+  battSpot: { alignItems: 'center', marginTop: -2, marginBottom: 2 },
   chargeSpot: { position: 'absolute', left: -12, top: 132, width: 88, alignItems: 'center' },
   flank: { position: 'absolute', top: 40, width: 84, alignItems: 'center' },
   flankValue: { fontSize: 34, lineHeight: 38, fontFamily: F.display, color: C.text, letterSpacing: -1.4 },
@@ -1322,6 +1331,17 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   destBtnText: { fontSize: 15, fontFamily: F.semibold, color: C.text },
+  navBtn: {
+    marginTop: 12,
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: C.blue,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  navBtnText: { fontSize: 16, fontFamily: F.semibold, color: C.onAccent },
   per10: {
     flexDirection: 'row',
     alignItems: 'center',

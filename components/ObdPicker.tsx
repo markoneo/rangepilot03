@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Bluetooth } from 'lucide-react-native';
 import { C, F } from '@/constants/theme';
 import { connectObd, scanObdAdapters } from '@/utils/obd';
@@ -44,13 +44,34 @@ export function ObdPicker({ visible, onClose }: { visible: boolean; onClose: () 
                   }}
                 >
                   <Bluetooth size={16} color={likely(a.name) ? C.green : C.textMute} strokeWidth={2.4} />
-                  <Text style={s.itemText} numberOfLines={1}>
-                    {a.name}
-                  </Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.itemText} numberOfLines={1}>
+                      {a.name}
+                    </Text>
+                    {a.classic && <Text style={s.itemSub}>Bluetooth 3.0 · paired with this phone</Text>}
+                  </View>
                 </TouchableOpacity>
               ))}
               <ActivityIndicator color={C.textMute} style={{ marginVertical: 14 }} />
             </ScrollView>
+          )}
+          {Platform.OS === 'android' ? (
+            <>
+              <Text style={s.hint}>
+                Adapter with Bluetooth 3.0 not in the list? Pair it first in the phone's Bluetooth settings (PIN 1234 or
+                0000), then open this list again.
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => Linking.sendIntent('android.settings.BLUETOOTH_SETTINGS').catch(() => Linking.openSettings())}
+              >
+                <Text style={s.link}>Open Bluetooth settings</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <Text style={s.hint}>
+              On iPhone the adapter must be Bluetooth LE (4.0 or newer). Adapters with Bluetooth 3.0 do not appear here.
+            </Text>
           )}
           <TouchableOpacity style={s.cancel} onPress={onClose} activeOpacity={0.7}>
             <Text style={s.cancelText}>Cancel</Text>
@@ -61,7 +82,7 @@ export function ObdPicker({ visible, onClose }: { visible: boolean; onClose: () 
   );
 }
 
-const likely = (name: string) => /vlink|vgate|obd|elm|icar|veepeak|carista|konnwei/i.test(name);
+const likely = (name: string) => /v-?link|vgate|obd|elm|icar|veepeak|carista|konnwei|viecar|vlinker/i.test(name);
 
 const s = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', padding: 24 },
@@ -71,7 +92,10 @@ const s = StyleSheet.create({
   error: { fontSize: 14.5, fontFamily: F.regular, color: C.text, lineHeight: 21, marginVertical: 14 },
   list: { flexGrow: 0 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
-  itemText: { flex: 1, fontSize: 16, fontFamily: F.medium ?? F.regular, color: C.text },
+  itemSub: { fontSize: 12.5, fontFamily: F.regular, color: C.textMute, marginTop: 2 },
+  hint: { fontSize: 13, fontFamily: F.regular, color: C.textDim, lineHeight: 19, marginTop: 10 },
+  link: { fontSize: 14, fontFamily: F.bold, color: C.blue, paddingVertical: 8 },
+  itemText: { fontSize: 16, fontFamily: F.medium ?? F.regular, color: C.text },
   cancel: { paddingVertical: 12, alignItems: 'center', marginTop: 4 },
   cancelText: { fontSize: 15, fontFamily: F.bold, color: C.textDim },
 });

@@ -81,6 +81,10 @@ export interface TripState {
    * car's % moves over distance, so hills and regeneration are included.
    */
   obd?: { live: boolean; samples: { km: number; soc: number; low?: number }[] };
+  /** net energy the car's battery unit counted this drive (regeneration taken off), on cars that give it */
+  energy?: { kwh: number; fromKm: number; samples: { km: number; at: number; kwh: number }[] };
+  /** the car's battery % fell unusually fast: where, how much over which distance, and whether the driver has seen it */
+  fastDrop?: { km: number; at: number; pct: number; overKm: number; seen: boolean } | null;
   /** latest outside temperature (°C) */
   outsideTempC?: number | null;
   /** speed-aware consumption model (absent on drives started by older versions) */
@@ -558,11 +562,21 @@ export interface Snapshot {
   speedBasisKmh: number;
   /** battery % is coming live from the car */
   obdLive: boolean;
+  /** from the car's own energy counters, null on cars without them: kWh this drive (net) */
+  carKwh: number | null;
+  /** kWh/100 km over this drive */
+  carAvgCons: number | null;
+  /** kWh/100 km over about the last minute; null when standing or not measured yet */
+  carNowCons: number | null;
+  /** kW over about the last minute (below zero: regenerating) */
+  carNowKw: number | null;
   /** consumption on a level road; a route's climbs and descents are added separately */
   flatConsumption: number;
   /** kWh/100 km the car really used over the last km (OBD only); null until there is enough distance */
   recentConsumption: number | null;
   recentKm: number | null;
+  /** the battery fell unusually fast a moment ago and the driver has not seen the warning yet */
+  fastDrop: { pct: number; overKm: number } | null;
   measuredConsumption: number | null;
   learnConfidence: 'none' | 'low' | 'medium' | 'high';
   outsideTempC: number | null;
@@ -647,6 +661,53 @@ function obdPlanning(s: TripState, base: number): { cons: number; km: number } |
 const STAND_CHARGE_PCT = 1;
 const STAND_KM = 0.5;
 
+/**
+ * "The battery is dropping fast": less than 1 km per 1 %, and only when the
+ * battery is below 30 % — higher up there is room to react, and a steep climb
+ * should not raise an alarm. The car reports its % in steps of about 0.4, so
+ * one percent alone would trip on a single coarse step; the same rate is
+ * measured over two percent instead (2 % within 2 km). That is about
+ * 55 kWh/100 km or more, held for a couple of km.
+ */
+const FAST_DROP_PCT = 2;
+const FAST_DROP_KM = 2;
+const FAST_DROP_BELOW_PCT = 30;
+/** after a warning, the next one comes no sooner than this many km later */
+const FAST_DROP_AGAIN_KM = 5;
+
+/** Net energy since the last reading of the car's counters (kWh; below zero while regenerating). */
+export function carEnergy(s: TripState, deltaKwh: number, now: number) {
+  if (!isFinite(deltaKwh)) return;
+  if (!s.energy) {
+    // the first reading only marks where counting starts: its energy was used before this point
+    s.energy = { kwh: 0, fromKm: s.distanceKm, samples: [{ km: s.distanceKm, at: now, kwh: 0 }] };
+    return;
+  }
+  const e = s.energy;
+  e.kwh += deltaKwh;
+  e.samples.push({ km: s.distanceKm, at: now, kwh: e.kwh });
+  // about the last three minutes are enough for "now"
+  while (e.samples.length > 2 && now - e.samples[1].at > 180_000) e.samples.shift();
+}
+
+/** "Now": from the reading nearest to a minute ago up to the last one. */
+function carNow(s: TripState, now: number): { cons: number | null; kw: number } | null {
+  const list = s.energy?.samples;
+  if (!list || list.length < 2) return null;
+  const end = list[list.length - 1];
+  if (now - end.at > 45_000) return null; // stale: the counters are not being read
+  let from = list[list.length - 2];
+  for (let i = list.length - 2; i >= 0; i--) {
+    from = list[i];
+    if (end.at - list[i].at >= 55_000) break;
+  }
+  const hours = (end.at - from.at) / 3_600_000;
+  if (hours < 20 / 3600) return null;
+  const kwh = end.kwh - from.kwh;
+  const km = end.km - from.km;
+  return { cons: km >= 0.2 ? Math.max(-99, Math.min(99, (kwh / km) * 100)) : null, kw: kwh / hours };
+}
+
 /** A battery % read from the car. No learning by speed here: the car is the truth. */
 export function obdBattery(s: TripState, value: number, now: number) {
   const m = ensureSpeedModel(s);
@@ -675,12 +736,32 @@ export function obdBattery(s: TripState, value: number, now: number) {
     tail.low = Math.min(tail.low ?? tail.soc, v);
     tail.soc = v;
   }
+  // Dropping fast? The nearest earlier reading that was FAST_DROP_PCT higher tells over
+  // which distance the battery lost that much. Not judged while standing (heating at a
+  // standstill) or without GPS (the km are missing then, not the range).
+  if (s.phase === 'driving' && !gpsOut && v < FAST_DROP_BELOW_PCT) {
+    for (let i = obd.samples.length - 1; i >= 0; i--) {
+      const over = s.distanceKm - obd.samples[i].km;
+      if (over >= FAST_DROP_KM) break;
+      if (obd.samples[i].soc - v >= FAST_DROP_PCT) {
+        if (over >= 0.3 && (!s.fastDrop || s.distanceKm - s.fastDrop.km >= FAST_DROP_AGAIN_KM)) {
+          s.fastDrop = { km: s.distanceKm, at: now, pct: obd.samples[i].soc - v, overKm: over, seen: false };
+        }
+        break;
+      }
+    }
+  }
   // keep about the last 60 km
   while (obd.samples.length > 2 && s.distanceKm - obd.samples[1].km > 60) obd.samples.shift();
   s.batteryAnchor = v;
   s.batteryAnchorDistance = s.distanceKm;
   m.curveKwhSinceAnchor = 0;
   s.updatedAt = now;
+}
+
+/** The driver has seen the fast-drop warning. */
+export function ackFastDrop(s: TripState) {
+  if (s.fastDrop) s.fastDrop.seen = true;
 }
 
 export function setObdLive(s: TripState, live: boolean) {
@@ -759,6 +840,7 @@ export function snapshot(s: TripState, now: number): Snapshot {
       recentKm = Math.round(recent.km);
     }
   }
+  const carNowNow = carNow(s, now);
   const usableBattery = Math.max(0, battery - s.reservePercent);
   const elapsedSec = Math.floor(activeMs(s, now) / 1000);
   const movingSec = Math.floor(s.movingMs / 1000);
@@ -777,9 +859,20 @@ export function snapshot(s: TripState, now: number): Snapshot {
     consumption,
     speedBasisKmh: Math.round(ensureSpeedModel(s).ema),
     obdLive,
+    carKwh: s.energy ? Math.round(s.energy.kwh * 100) / 100 : null,
+    carAvgCons:
+      s.energy && s.distanceKm - s.energy.fromKm >= 1
+        ? Math.round(Math.max(-99, Math.min(99, (s.energy.kwh / (s.distanceKm - s.energy.fromKm)) * 100)) * 10) / 10
+        : null,
+    carNowCons: carNowNow && carNowNow.cons != null ? Math.round(carNowNow.cons * 10) / 10 : null,
+    carNowKw: carNowNow ? Math.round(carNowNow.kw * 10) / 10 : null,
     flatConsumption,
     recentConsumption,
     recentKm,
+    fastDrop:
+      s.fastDrop && !s.fastDrop.seen && s.distanceKm - s.fastDrop.km < 10
+        ? { pct: s.fastDrop.pct, overKm: s.fastDrop.overKm }
+        : null,
     measuredConsumption: s.measuredConsumption,
     learnConfidence:
       s.measuredConsumption == null || s.measuredUsedPct == null

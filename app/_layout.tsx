@@ -13,6 +13,7 @@ import {
 import { BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold } from '@expo-google-fonts/bricolage-grotesque';
 import * as SplashScreen from 'expo-splash-screen';
 import { migrateToLocal } from '@/utils/migrateLocal';
+import { FastDropAlert } from '@/components/FastDropAlert';
 import { resumeTrackingIfNeeded } from '@/utils/tripTracker';
 
 SplashScreen.preventAutoHideAsync();
@@ -130,8 +131,11 @@ export default function RootLayout() {
         <Stack.Screen name="analytics" />
         <Stack.Screen name="charges" />
         <Stack.Screen name="chargers" />
+        <Stack.Screen name="car-scan" />
+        <Stack.Screen name="diagnostics" />
         <Stack.Screen name="+not-found" />
       </Stack>
+      <FastDropAlert />
       <StatusBar style="light" />
     </>
   );
