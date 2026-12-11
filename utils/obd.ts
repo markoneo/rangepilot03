@@ -183,24 +183,10 @@ function hexOf(answer: string): string {
     .join('');
 }
 const MAKER_WAYS: MakerWay[] = [
-  // Forthing T5 EV, controller 7E3 ("T5EV-…"). Not yet confirmed: value 0201 read 9 at 28–29 %
-  // on the dashboard and 95 at 63 % (0240: 10 and 96), which fits (raw + 64) / 2.55 at both.
-  // Two readings only, so the raw values are shown in Diagnostics for checking at other levels.
+  // None in the released app for now. Forthing T5 EV (controller 7E3, part "T5EV-…", identify 22F187 has 54354556):
+  // value 0201 read 9 at 28–29 % on the dashboard and 95 at 63 % (0240: 10 and 96), which fits (raw + 64) / 2.55,
+  // but that is two readings and not confirmed by the tester, so it is left out until it is.
   // Tried before and wrong: 0184 (accelerator pedal), 0102, 0242, 0185 (do not move).
-  {
-    id: 'forthing-t5',
-    unit: '7E3',
-    answers: '7EB',
-    identify: { req: '22F187', has: '54354556' }, // "T5EV"
-    req: '220201',
-    parse(answer) {
-      const m = answer.replace(/\s/g, '').match(/620201([0-9A-F]{4})/);
-      if (!m) return null;
-      const v = (parseInt(m[1], 16) + 64) / 2.55;
-      return v <= 100.5 ? Math.round(Math.min(100, v) * 10) / 10 : null;
-    },
-    check: ['0201', '0240', '015A', '0260', '0261'],
-  },
 ];
 /** how this car is asked for its battery %: null = the standard value */
 let way: MakerWay | null = null;
