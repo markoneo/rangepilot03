@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Vito / V-Class scan</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root{--bg:#0B0F14;--card:#111827;--card2:#151d2b;--border:#1F2937;--text:#F3F4F6;--dim:#9CA3AF;--mute:#6B7280;--blue:#3B82F6;--green:#22C55E;--amber:#F59E0B;--red:#EF4444}
+  *{box-sizing:border-box;margin:0}
+  body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased;padding:20px 16px 60px}
+  main{max-width:560px;margin:0 auto}
+  h1{font-size:22px;margin-bottom:4px}
+  p.sub{color:var(--dim);font-size:14px;margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px}
+  .card h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:10px}
+  ol{padding-left:20px;font-size:14.5px;color:var(--text)}
+  ol li{margin-bottom:4px}
+  label{display:block;font-size:13px;color:var(--dim);margin:10px 0 4px}
+  input{width:100%;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);font:inherit;font-size:16px;padding:10px 12px}
+  button{width:100%;border:0;border-radius:12px;font:inherit;font-weight:700;font-size:16px;padding:14px;margin-top:10px;cursor:pointer;color:#06210f;background:var(--green)}
+  button.second{background:var(--card2);color:var(--text);border:1px solid var(--border);font-weight:600}
+  button.stop{background:var(--red);color:#fff}
+  button:disabled{opacity:.4;cursor:default}
+  .row{display:flex;gap:10px}.row>*{flex:1}
+  #status{font-size:14.5px;color:var(--dim);min-height:22px}
+  #status.ok{color:var(--green)}#status.bad{color:var(--red)}
+  #bar{height:6px;border-radius:3px;background:var(--card2);overflow:hidden;margin-top:10px}
+  #bar i{display:block;height:100%;width:0;background:var(--green);transition:width .3s}
+  table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+  td{padding:7px 0;border-top:1px solid var(--border)}td:last-child{text-align:right;font-weight:600}
+  tr:first-child td{border-top:0}
+  td small{color:var(--mute);font-weight:400}
+  #regen{border-radius:12px;padding:12px;font-weight:700;text-align:center;margin-bottom:10px;background:var(--card2);color:var(--dim)}
+  #regen.on{background:var(--amber);color:#201400}
+  textarea{width:100%;height:220px;background:#070a0e;border:1px solid var(--border);border-radius:10px;color:#cbd5e1;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;padding:10px}
+  .note{font-size:12.5px;color:var(--mute);margin-top:10px}
+  .warn{border-color:var(--amber);color:var(--amber);font-size:14px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Vito / V-Class scan</h1>
+  <p class="sub">Reads values and fault codes from the van through the OBD adapter and makes a report. It only reads. Nothing in the van is changed, cleared or switched.</p>
+
+  <div class="card warn" id="nobt" hidden>This page needs Chrome on an Android phone (or Chrome on a computer). It does not work on iPhone or in other browsers.</div>
+
+  <div class="card">
+    <h2>Before you start</h2>
+    <ol>
+      <li>Van parked. Ignition on, or engine idling (best when warm).</li>
+      <li>Close any other OBD app, so the adapter is free.</li>
+      <li>Keep this page open and the screen on until it finishes.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>1 · Van</h2>
+    <label for="car">Which van</label>
+    <input id="car" placeholder="e.g. Vito 2018, plate KP …">
+    <label for="km">Kilometres on the dashboard</label>
+    <input id="km" inputmode="numeric" placeholder="e.g. 312000">
+    <label for="notes">Warnings on the dashboard, or what is wrong (optional)</label>
+    <input id="notes" placeholder="e.g. engine light, less power">
+  </div>
+
+  <div class="card">
+    <h2>2 · Adapter</h2>
+    <div id="status">Not connected.</div>
+    <button id="connect">Connect OBD adapter</button>
+    <button id="connect3" class="second">Connect a Bluetooth 3.0 adapter</button>
+    <p class="note">Vgate adapters: the first button shows the adapter as "IOS-Vlink". If your adapter is not in that list, pair it in the phone's Bluetooth settings first and use the second button.</p>
+  </div>
+
+  <div class="card" id="actions" hidden>
+    <h2>3 · Read</h2>
+    <button id="quick">Quick check: faults and engine values (about 2 minutes)</button>
+    <button id="deep" class="second">Deep read of the engine unit (about 12 minutes)</button>
+    <button id="drive" class="second">Drive log (runs until Stop)</button>
+    <button id="stop" class="stop" hidden>Stop</button>
+    <div id="bar"><i></i></div>
+    <details>
+      <summary class="note" style="cursor:pointer">Advanced: read chosen blocks of one unit</summary>
+      <div class="row">
+        <div><label for="unit">Unit</label><input id="unit" placeholder="7E0" maxlength="3" autocapitalize="characters" autocomplete="off"></div>
+        <div><label for="blocks">Blocks</label><input id="blocks" placeholder="01,02,10" autocapitalize="characters" autocomplete="off"></div>
+      </div>
+      <button id="adv" class="second">Read these blocks</button>
+      <p class="note">Only a unit that answers the standard question is read.</p>
+    </details>
+  </div>
+
+  <div class="card" id="live" hidden>
+    <h2>Live</h2>
+    <div id="regen">Regeneration: not reported yet</div>
+    <table id="liveT"></table>
+    <p class="note">Test version. The regeneration line shows the van's own flag, if this van reports one.</p>
+  </div>
+
+  <div class="card" id="out" hidden>
+    <h2>4 · Report</h2>
+    <textarea id="report" readonly></textarea>
+    <div class="row">
+      <button id="share">Send report</button>
+      <button id="copy" class="second">Copy</button>
+    </div>
+    <p class="note">Only the first 11 characters of the VIN (model and engine) are kept. The serial part is left out.</p>
+  </div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const full = (s) => `0000${s}-0000-1000-8000-00805f9b34fb`;
+  // Serial-over-BLE services of common ELM327 adapters (same list as the Range Pilot scan page)
+  const SERVICES = [full('18f0'), 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', full('fff0'), full('ffe0'), full('ffe5'), full('ae30'),
+    '49535343-fe7d-4ae5-8fa9-9fafd205e455', '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
+  const SPP = '00001101-0000-1000-8000-00805f9b34fb';
+  const TROUBLE = /CAN ERROR|BUS ERROR|BUS BUSY|BUS INIT|FB ERROR|LV RESET|UNABLE TO CONNECT|ACT ALERT/;
+  /*
+   * Everything this page sends to the van is a read request:
+   *   01, 03, 07, 09, 0A  standard OBD reads (values, fault codes, identification)
+   *   22                  read one value by its number
+   *   19 02               read stored fault codes
+   * It never clears codes, never changes the session, never asks for access and never starts a routine.
+   */
+  const READ_ONLY = /^(01[0-9A-F]{2}|03|07|0A|09[0-9A-F]{2}|22[0-9A-F]{4}|1902[0-9A-F]{2})$/;
+  // identification values. F190 (VIN) and F18C (unit serial number) are never asked.
+  const IDENT = ['F100', 'F101', 'F103', 'F111', 'F121', 'F150', 'F151', 'F153', 'F154', 'F155', 'F187', 'F189', 'F18A', 'F18B', 'F195', 'F197'];
+  const SKIP = new Set(['F190', 'F18C']);
+  const hx = (n, w) => n.toString(16).toUpperCase().padStart(w, '0');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  if (!navigator.bluetooth) $('connect').disabled = true;
+  if (!navigator.serial) $('connect3').disabled = true;
+  if (!navigator.bluetooth && !navigator.serial) $('nobt').hidden = false;
+
+  /** the open adapter, whichever way it is connected: { up(), write(bytes) } */
+  let link = null;
+  let device = null, buffer = '', waiter = null, busy = false, stopAsked = false, name = '', header = '';
+  let lines = [];
+  const status = (t, cls) => { $('status').textContent = t; $('status').className = cls || ''; };
+  const progress = (p) => { $('bar').firstElementChild.style.width = `${p}%`; };
+  const show = () => { $('report').value = lines.join('\n'); $('out').hidden = false; };
+
+  function feed(text) {
+    buffer += text;
+    if (buffer.includes('>') && waiter) { const w = waiter; waiter = null; w(); }
+  }
+  async function cmd(c, timeoutMs = 4000) {
+    if (!link || !link.up()) throw new Error('The adapter disconnected.');
+    if (!/^AT/.test(c) && !READ_ONLY.test(c)) throw new Error(`Not a read request, not sent: ${c}`);
+    buffer = '';
+    const done = new Promise((resolve) => { waiter = resolve; });
+    await link.write(new TextEncoder().encode(c + '\r'));
+    await Promise.race([done, sleep(timeoutMs)]);
+    waiter = null;
+    const a = buffer.replace(/>/g, '').split(/[\r\n]+/).map((s) => s.trim()).filter(Boolean).join(' ');
+    return a || 'NO ANSWER';
+  }
+  async function send(c, timeoutMs) {
+    const a = await cmd(c, timeoutMs);
+    if (TROUBLE.test(a)) throw new Error(`The adapter reported "${a}". Stopped.`);
+    return a;
+  }
+
+  /**
+   * The answer of every unit, put back together from the frames the adapter prints (headers on):
+   * { '7E0': '4100BE3FA813', ... }. The key is the unit's request address.
+   */
+  function replies(answer) {
+    const per = {};
+    for (const t of answer.split(/\s+/)) {
+      const m = t.match(/^(7E[89A-F])([0-9A-F]{4,})$/);
+      if (!m) continue;
+      const unit = hx(parseInt(m[1], 16) - 8, 3), d = m[2], pci = parseInt(d.slice(0, 2), 16);
+      if (pci >> 4 === 0) {
+        const one = d.slice(2, 2 + (pci & 15) * 2);
+        // "please wait" (7F xx 78) is followed by the real answer: keep the later one
+        if (!per[unit] || per[unit].done || /^7F..78/.test(per[unit].hex)) per[unit] = { hex: one, done: true };
+      } else if (pci >> 4 === 1) per[unit] = { hex: d.slice(4), need: (((pci & 15) << 8) | parseInt(d.slice(2, 4), 16)) * 2 };
+      else if (pci >> 4 === 2 && per[unit] && per[unit].need) per[unit].hex += d.slice(2);
+    }
+    const out = {};
+    for (const u of Object.keys(per)) out[u] = per[u].need ? per[u].hex.slice(0, per[u].need) : per[u].hex;
+    return out;
+  }
+  async function ask(unit, req, timeoutMs) {
+    if (header !== unit) { await send(`ATSH${unit}`); header = unit; }
+    const raw = await send(req, timeoutMs);
+    const all = replies(raw);
+    return { raw, all, hex: all[unit] || '' };
+  }
+  const bytesOf = (hex) => { const b = []; for (let i = 0; i + 1 < hex.length; i += 2) b.push(parseInt(hex.slice(i, i + 2), 16)); return b; };
+  const textOf = (hex) => bytesOf(hex).map((c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : '')).join('').trim();
+  function hideSerial(hex) { return /[A-HJ-NPR-Z0-9]{17}/.test(textOf(hex)) ? '[17-character text, not kept]' : hex; }
+
+  // ---- fault codes -------------------------------------------------------
+  const dtc = (a, b) => 'PCBU'[a >> 6] + ((a >> 4) & 3) + hx(a & 15, 1) + hx(b, 2);
+  /** standard answer (43 / 47 / 4A): count, then two bytes per code */
+  function codes(hex) {
+    const b = bytesOf(hex).slice(2), out = [];
+    for (let i = 0; i + 1 < b.length; i += 2) if (b[i] || b[i + 1]) out.push(dtc(b[i], b[i + 1]));
+    return out;
+  }
+  /** stored codes (59 02 mask, then three bytes and a status byte per code) */
+  function codes19(hex) {
+    const b = bytesOf(hex).slice(3), out = [];
+    for (let i = 0; i + 3 < b.length; i += 4) out.push(`${dtc(b[i], b[i + 1])}${hx(b[i + 2], 2)} (status ${hx(b[i + 3], 2)})`);
+    return out;
+  }
+  async function faults() {
+    const out = {};
+    for (const [mode, label] of [['03', 'stored'], ['07', 'pending'], ['0A', 'permanent']]) {
+      const r = await ask('7DF', mode, 6000);
+      const ok = (parseInt(mode, 16) + 0x40).toString(16).toUpperCase();
+      const parts = Object.keys(r.all).sort().filter((u) => r.all[u].startsWith(ok)).map((u) => `${u}: ${codes(r.all[u]).join(' ') || 'none'}`);
+      out[mode] = parts.join(' | ') || 'no answer';
+      lines.push(`fault codes, ${label} (${mode}): ${out[mode]}`, `   raw < ${r.raw}`);
+    }
+    return out;
+  }
+
+  // ---- standard values ---------------------------------------------------
+  const w = (b, i) => b[i] * 256 + b[i + 1];
+  const t10 = (b, i) => (w(b, i) / 10 - 40).toFixed(0);
+  const sensors = (b, n, f) => { const o = []; for (let k = 0; k < n; k++) if (b[0] & (1 << k)) o.push(`S${k + 1} ${f(b, 1 + 2 * k)}`); return o.join(', ') || 'no sensor'; };
+  /** number -> [name, bytes, value]. Values the van reports that are not here go into the report as raw bytes. */
+  const PIDS = {
+    '04': ['Engine load', 1, (b) => `${(b[0] / 2.55).toFixed(0)} %`],
+    '05': ['Coolant', 1, (b) => `${b[0] - 40} °C`],
+    '0B': ['Intake pressure', 1, (b) => `${b[0]} kPa`],
+    '0C': ['Engine speed', 2, (b) => `${Math.round(w(b, 0) / 4)} rpm`],
+    '0D': ['Speed', 1, (b) => `${b[0]} km/h`],
+    '0F': ['Intake air', 1, (b) => `${b[0] - 40} °C`],
+    '10': ['Air mass', 2, (b) => `${(w(b, 0) / 100).toFixed(1)} g/s`],
+    '1F': ['Engine running', 2, (b) => `${w(b, 0)} s`],
+    '21': ['Distance with engine light on', 2, (b) => `${w(b, 0)} km`],
+    '23': ['Fuel rail pressure', 2, (b) => `${w(b, 0) / 10} bar`],
+    '2C': ['EGR commanded', 1, (b) => `${(b[0] / 2.55).toFixed(0)} %`],
+    '2D': ['EGR error', 1, (b) => `${((b[0] - 128) / 1.28).toFixed(0)} %`],
+    '2F': ['Fuel level', 1, (b) => `${(b[0] / 2.55).toFixed(0)} %`],
+    '30': ['Warm-ups since codes cleared', 1, (b) => `${b[0]}`],
+    '31': ['Distance since codes cleared', 2, (b) => `${w(b, 0)} km`],
+    '33': ['Air pressure outside', 1, (b) => `${b[0]} kPa`],
+    '3C': ['Catalyst temperature', 2, (b) => `${t10(b, 0)} °C`],
+    '42': ['Unit voltage', 2, (b) => `${(w(b, 0) / 1000).toFixed(2)} V`],
+    '46': ['Outside temperature', 1, (b) => `${b[0] - 40} °C`],
+    '49': ['Accelerator pedal', 1, (b) => `${(b[0] / 2.55).toFixed(0)} %`],
+    '4D': ['Time with engine light on', 2, (b) => `${w(b, 0)} min`],
+    '4E': ['Time since codes cleared', 2, (b) => `${w(b, 0)} min`],
+    '5C': ['Oil temperature', 1, (b) => `${b[0] - 40} °C`],
+    '5E': ['Fuel rate', 2, (b) => `${(w(b, 0) / 20).toFixed(1)} L/h`],
+    '62': ['Engine torque', 1, (b) => `${b[0] - 125} %`],
+    '78': ['Exhaust temperature', 9, (b) => sensors(b, 4, (x, i) => `${t10(x, i)} °C`)],
+    '79': ['Exhaust temperature (bank 2)', 9, (b) => sensors(b, 4, (x, i) => `${t10(x, i)} °C`)],
+    '7A': ['DPF pressure', 7, (b) => [b[0] & 1 ? `difference ${(((w(b, 1) ^ 0x8000) - 0x8000) / 100).toFixed(2)} kPa` : '', b[0] & 2 ? `in ${(w(b, 3) / 100).toFixed(2)} kPa` : '', b[0] & 4 ? `out ${(w(b, 5) / 100).toFixed(2)} kPa` : ''].filter(Boolean).join(', ') || 'no sensor'],
+    '7C': ['DPF temperature', 9, (b) => [b[0] & 1 ? `in ${t10(b, 1)} °C` : '', b[0] & 2 ? `out ${t10(b, 3)} °C` : ''].filter(Boolean).join(', ') || 'no sensor'],
+    '8B': ['Exhaust cleaning status', 7, (b) => [b[0] & 1 ? `regeneration ${b[1] & 1 ? 'RUNNING' : 'not running'}` : '', b[0] & 16 ? `next regeneration trigger ${(b[2] / 2.55).toFixed(0)} %` : '', b[0] & 32 ? `average ${w(b, 3)} min between` : '', b[0] & 64 ? `average ${w(b, 5)} km between` : ''].filter(Boolean).join(', ') || 'nothing reported'],
+  };
+  /** One standard value from one unit: { hex (the data bytes), text }. Asked the standard way, to all units. */
+  async function pid(unit, p, direct) {
+    const r = await ask(direct ? unit : '7DF', `01${p}`, 3000);
+    const a = r.all[unit] || '';
+    if (!a.startsWith(`41${p}`)) return null;
+    const hex = a.slice(4), d = PIDS[p], b = bytesOf(hex);
+    let text = null;
+    if (d && b.length >= d[1]) { try { text = d[2](b); } catch {} }
+    return { hex, text, b };
+  }
+  /** the standard values a unit says it has */
+  async function supported(unit) {
+    const have = [];
+    for (let base = 0; base <= 0xC0; base += 0x20) {
+      const r = await ask('7DF', `01${hx(base, 2)}`, base ? 3000 : 15000);
+      const a = r.all[unit] || '';
+      if (!a.startsWith(`41${hx(base, 2)}`) || a.length < 12) break;
+      const bits = parseInt(a.slice(4, 12), 16);
+      for (let i = 0; i < 32; i++) if ((bits >>> (31 - i)) & 1) have.push(hx(base + i + 1, 2));
+      if (!(bits & 1)) break;
+    }
+    return have.filter((p) => parseInt(p, 16) % 0x20 !== 0);
+  }
+
+  // ---- connecting --------------------------------------------------------
+  $('connect').onclick = async () => {
+    try {
+      status('Choose your adapter in the list…');
+      device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
+      name = device.name || 'OBD adapter';
+      status(`Connecting to ${name}…`);
+      device.addEventListener('gattserverdisconnected', lost);
+      const server = await device.gatt.connect();
+      let notify = null, wr = null;
+      for (const u of SERVICES) {
+        let service; try { service = await server.getPrimaryService(u); } catch { continue; }
+        const chars = await service.getCharacteristics();
+        const n = chars.find((c) => c.properties.notify || c.properties.indicate);
+        const o = chars.find((c) => c.properties.writeWithoutResponse || c.properties.write);
+        if (n && o) { notify = n; wr = o; break; }
+      }
+      if (!notify || !wr) throw new Error('This adapter is not supported here (it may be a Bluetooth 3.0 adapter).');
+      notify.addEventListener('characteristicvaluechanged', (e) => feed(new TextDecoder().decode(e.target.value)));
+      await notify.startNotifications();
+      const dev = device, out = wr;
+      link = {
+        up: () => dev.gatt.connected,
+        async write(bytes) {
+          for (let i = 0; i < bytes.length; i += 20) {
+            const part = bytes.slice(i, i + 20);
+            if (out.properties.writeWithoutResponse) await out.writeValueWithoutResponse(part); else await out.writeValueWithResponse(part);
+          }
+        },
+      };
+      await ready();
+    } catch (e) {
+      status(e && e.name === 'NotFoundError' ? 'No adapter chosen.' : `Could not connect: ${e.message || e}`, 'bad');
+    }
+  };
+  // Bluetooth 3.0 adapters: a serial port over Bluetooth, for an adapter already paired with the phone
+  $('connect3').onclick = async () => {
+    try {
+      status('Choose your adapter in the list…');
+      const port = await navigator.serial.requestPort({ filters: [{ bluetoothServiceClassId: SPP }] });
+      name = 'Bluetooth 3.0 adapter';
+      status('Connecting…');
+      await port.open({ baudRate: 38400 });
+      let open = true;
+      const writer = port.writable.getWriter();
+      (async () => {
+        const reader = port.readable.getReader();
+        const dec = new TextDecoder();
+        try { for (;;) { const { value, done } = await reader.read(); if (done) break; if (value) feed(dec.decode(value, { stream: true })); } } catch {}
+        open = false; lost();
+      })();
+      link = { up: () => open, write: (bytes) => writer.write(bytes) };
+      await ready();
+    } catch (e) {
+      status(e && e.name === 'NotFoundError' ? 'No adapter chosen. Pair it in the phone\'s Bluetooth settings first.' : `Could not connect: ${e.message || e}`, 'bad');
+    }
+  };
+  function lost() {
+    status('The adapter disconnected.', 'bad');
+    $('actions').hidden = true;
+    if (waiter) { const w2 = waiter; waiter = null; w2(); }
+  }
+  async function ready() {
+    await send('ATZ', 8000);
+    for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH1', 'ATAT1', 'ATSP0']) await send(c);
+    header = '';
+    status(`Connected to ${name}.`, 'ok');
+    $('actions').hidden = false;
+  }
+
+  // ---- running a read ----------------------------------------------------
+  const BUTTONS = ['quick', 'deep', 'drive', 'adv'];
+  async function run(label, body) {
+    if (busy) return;
+    busy = true; stopAsked = false;
+    for (const b of BUTTONS) $(b).disabled = true;
+    $('stop').hidden = false; progress(0);
+    let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch {}
+    lines = ['Vito / V-Class report (web scan)', new Date().toISOString(), `Adapter: ${name}`,
+      `Van: ${$('car').value.trim() || '-'}`, `Dashboard km: ${$('km').value.trim() || 'not given'}`, `Notes: ${$('notes').value.trim() || '-'}`, '', `--- ${label} (read only) ---`];
+    try {
+      await body();
+      status(stopAsked ? 'Stopped.' : 'Finished. Send the report below.', 'ok');
+    } catch (e) {
+      lines.push(`!! ${e.message || e}`);
+      status(`${e.message || e}`, 'bad');
+    } finally {
+      try { await cmd('ATSH7DF'); header = '7DF'; } catch {}
+      busy = false;
+      for (const b of BUTTONS) $(b).disabled = false;
+      $('stop').hidden = true; progress(100);
+      try { lock && lock.release(); } catch {}
+      show();
+    }
+  }
+  $('stop').onclick = () => { stopAsked = true; };
+
+  /** Start of every read: which units answer, which van it is, and the fault codes before. */
+  async function begin() {
+    header = '';
+    lines.push(`battery voltage at the plug: ${await send('ATRV')}`);
+    const first = await ask('7DF', '0100', 15000);
+    const found = Object.keys(first.all).filter((u) => first.all[u].startsWith('4100')).sort();
+    lines.push(`> 0100  < ${first.raw}`, `units that answered: ${found.join(', ') || 'none'}`);
+    if (!found.length) throw new Error('The van did not answer. Is the ignition on?');
+    const engine = found.includes('7E0') ? '7E0' : found[0];
+    // the van: only the model and engine part of the VIN is kept
+    const v = await ask('7DF', '0902', 6000);
+    const vin = Object.values(v.all).map((h) => (h.startsWith('4902') ? textOf(h.slice(6)) : '')).find((s) => s.length >= 11);
+    lines.push(`VIN (first 11 of 17): ${vin ? vin.slice(0, 11) : 'not given by the van'}`);
+    lines.push('');
+    const before = await faults();
+    return { found, engine, before };
+  }
+  async function end(before) {
+    lines.push('', 'after the read:');
+    const after = await faults();
+    const same = ['03', '07', '0A'].every((m) => after[m] === before[m]);
+    lines.push(same ? 'fault codes: unchanged' : 'fault codes: DIFFERENT from before the read');
+    if (stopAsked) lines.push('Stopped by the driver.');
+  }
+
+  // ---- quick check -------------------------------------------------------
+  $('quick').onclick = () => run('Quick check', async () => {
+    status('Reading… keep this page open.');
+    const { found, engine, before } = await begin();
+    progress(15);
+    for (const unit of found) {
+      if (stopAsked) break;
+      const have = await supported(unit);
+      lines.push('', `unit ${unit}: standard values ${have.join(' ') || 'none'}`);
+      for (const p of have) {
+        if (stopAsked) break;
+        const r = await pid(unit, p);
+        if (!r) continue;
+        const d = PIDS[p];
+        lines.push(`  01${p} = ${r.hex}${d ? `   ${d[0]}: ${r.text ?? '?'}` : ''}`);
+      }
+      show();
+    }
+    progress(55);
+    // names of the units and of their software (standard identification)
+    for (const id of ['04', '0A']) {
+      const r = await ask('7DF', `09${id}`, 6000);
+      for (const u of Object.keys(r.all).sort()) if (r.all[u].startsWith(`49${id}`)) lines.push(`09${id} ${u}: ${textOf(r.all[u].slice(6)) || r.all[u]}`);
+    }
+    progress(65);
+    // each unit's own identification and its own list of stored fault codes
+    for (const unit of found) {
+      if (stopAsked) break;
+      lines.push('', `unit ${unit}: identification`);
+      let refused = 0;
+      for (const id of IDENT) {
+        const a = (await ask(unit, `22${id}`)).hex;
+        if (a.startsWith('7F2211')) { if (++refused >= 3) break; } else refused = 0;
+        if (a.startsWith(`62${id}`)) { const t = textOf(a.slice(6)); lines.push(`  ${id} = ${hideSerial(a.slice(6))}${t.length > 3 ? `   "${/[A-HJ-NPR-Z0-9]{17}/.test(t) ? '…' : t}"` : ''}`); }
+        await sleep(50);
+      }
+      if (refused >= 3) { lines.push('  This unit does not answer this kind of request. It was left alone.'); continue; }
+      const f = await ask(unit, '19020D', 8000);
+      if (f.hex.startsWith('5902')) lines.push(`  stored fault codes (unit's own list): ${codes19(f.hex).join(', ') || 'none'}`, `   raw < ${f.hex}`);
+      else lines.push(`  unit's own fault list: ${f.hex || 'no answer'}`);
+    }
+    progress(90);
+    await end(before);
+    void engine;
+  });
+
+  // ---- deep read ---------------------------------------------------------
+  const store = (unit) => `mb_found_${unit}`;
+  /**
+   * Reads a list of numbered values from one unit and writes down which ones answer.
+   * A unit that refuses this kind of request, or stays silent, is left alone.
+   */
+  async function scan(label, ids, unit, sweep) {
+    await run(label, async () => {
+      status('Reading… keep this page open.');
+      const { found, before } = await begin();
+      if (!found.includes(unit)) throw new Error(`Unit ${unit} did not answer the standard question, so it is not read.`);
+      lines.push('', `unit ${unit}`);
+      const hitsFound = {};
+      let refused = 0, hits = 0, no = 0, quiet = 0, row = 0, busyRow = 0, asked = 0;
+      const why = {};
+      let open = null; // sweep: the group of values being read through
+      const one = async (id, counted) => {
+        const a = (await ask(unit, `22${id}`)).hex;
+        if (counted) asked++;
+        if (a.startsWith('7F2211')) refused++; else if (a) refused = 0;
+        busyRow = a.startsWith('7F2221') ? busyRow + 1 : 0;
+        const hit = a.startsWith(`62${id}`);
+        if (hit) { hits++; hitsFound[id] = (a.length - 6) / 2; lines.push(`> 22${id}  < ${hideSerial(a.slice(6))}`); }
+        else if (a.startsWith('7F22')) { no++; const c = a.slice(4, 6); why[c] = (why[c] || 0) + 1; } else quiet++;
+        row = a ? 0 : row + 1;
+        if (hit && sweep && counted && open !== id.slice(0, 3)) {
+          // one value of a group answered: read the rest of that group of 16
+          open = id.slice(0, 3);
+          for (let k = 0; k < 16 && !stopAsked; k++) { const next = open + hx(k, 1); if (next !== id && !SKIP.has(next) && !ids.includes(next)) { await one(next, false); await sleep(30); } }
+        }
+      };
+      const halted = () => refused >= 3 || busyRow >= 5 || (row >= 12 && hits + no === 0);
+      for (let i = 0; i < ids.length && !stopAsked && !halted(); i++) {
+        await one(ids[i], true);
+        if (i % 16 === 0) { progress(Math.min(99, Math.round((asked / ids.length) * 100))); show(); }
+        await sleep(sweep ? 30 : 50);
+      }
+      if (refused >= 3) lines.push('This unit does not answer this kind of request. It was left alone.');
+      else if (busyRow >= 5) lines.push('This unit said it was busy five times in a row. It was left alone.');
+      else if (row >= 12 && hits + no === 0) lines.push('This unit stays silent to this kind of request. It was left alone.');
+      lines.push(`${hits} answered, ${no} refused, ${quiet} silent`);
+      if (no) lines.push(`refusal codes: ${Object.entries(why).map(([c, n]) => `${c} ×${n}`).join(', ')}`);
+      // remembered on this phone, so the drive log can follow the values that answered
+      try {
+        const old = JSON.parse(localStorage.getItem(store(unit)) || '{}');
+        localStorage.setItem(store(unit), JSON.stringify({ ...old, ...hitsFound }));
+      } catch {}
+      await end(before);
+    });
+  }
+  $('deep').onclick = () => {
+    // the first two values of every block and the first of every group of 16; a group is read through where one answers
+    const ids = [];
+    for (let b = 0; b < 256; b++) for (const i of [0, 1, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80, 0x90, 0xA0, 0xB0, 0xC0, 0xD0, 0xE0, 0xF0]) {
+      const id = hx(b * 256 + i, 4);
+      if (!SKIP.has(id)) ids.push(id);
+    }
+    scan('Engine unit, whole unit looked through', ids, '7E0', true);
+  };
+  $('adv').onclick = () => {
+    const unit = $('unit').value.trim().toUpperCase();
+    const blocks = $('blocks').value.toUpperCase().split(/[\s,;]+/).filter((b) => /^[0-9A-F]{2}$/.test(b)).slice(0, 8);
+    if (!/^7E[0-7]$/.test(unit) || !blocks.length) { status('Give a unit (7E0 to 7E7) and at least one block (two characters).', 'bad'); return; }
+    const ids = [];
+    for (const b of blocks) for (let i = 0; i < 256; i++) { const id = b + hx(i, 2); if (!SKIP.has(id)) ids.push(id); }
+    scan(`Unit ${unit}, blocks ${blocks.join(' ')}`, ids, unit, false);
+  };
+
+  // ---- drive log ---------------------------------------------------------
+  const LOG_PIDS = ['0C', '0D', '04', '05', '0B', '0F', '10', '2C', '3C', '5C', '5E', '62', '78', '79', '7A', '7C', '8B'];
+  const LIVE = ['8B', '78', '7C', '7A', '3C', '05', '0C', '0D', '04'];
+  $('drive').onclick = () => run('Drive log', async () => {
+    const { engine, before } = await begin();
+    const have = (await supported(engine)).filter((p) => LOG_PIDS.includes(p));
+    let extra = [];
+    try { extra = Object.entries(JSON.parse(localStorage.getItem(store(engine)) || '{}')).filter(([id, n]) => n <= 4 && !id.startsWith('F1')).map(([id]) => id).sort().slice(0, 80); } catch {}
+    lines.push('', `unit ${engine}: standard values followed: ${have.join(' ') || 'none'}`, `values from the deep read followed: ${extra.length}`);
+    if (!have.length && !extra.length) throw new Error('This van reports none of the values the log follows.');
+    // asking the engine unit directly is quicker; used only if it answers that way
+    const direct = !!(await pid(engine, have[0] || '0C', true));
+    lines.push(`asked ${direct ? 'directly' : 'the standard way'}`, '');
+    $('live').hidden = false;
+    status('Drive log running… press Stop at the end of the drive.');
+    const last = {}, text = {};
+    let missed = 0, round = 0;
+    const started = Date.now();
+    while (!stopAsked && missed < 6 && Date.now() - started < 4 * 3600 * 1000) {
+      const changed = [];
+      for (const p of have) {
+        if (stopAsked) break;
+        const r = await pid(engine, p, direct);
+        missed = r ? 0 : missed + 1;
+        if (r && last[p] !== r.hex) { last[p] = r.hex; text[p] = r.text; changed.push(`${p}=${r.hex}`); }
+        await sleep(30);
+      }
+      // the values found by the deep read: every third round, they move slowly
+      if (round % 3 === 0) for (const id of extra) {
+        if (stopAsked || missed >= 6) break;
+        const a = (await ask(engine, `22${id}`, 2500)).hex;
+        if (a.startsWith(`62${id}`) && last[id] !== a.slice(6)) { last[id] = a.slice(6); changed.push(`${id}=${a.slice(6)}`); }
+        await sleep(30);
+      }
+      if (changed.length) lines.push(`${new Date().toTimeString().slice(0, 8)} ${changed.join(' ')}`);
+      // live card
+      const flag = last['8B'] ? bytesOf(last['8B']) : null;
+      const el = $('regen');
+      if (flag && flag[0] & 1) { const on = !!(flag[1] & 1); el.textContent = on ? 'Regeneration running. Keep the engine on.' : 'No regeneration running'; el.className = on ? 'on' : ''; }
+      else { el.textContent = 'This van does not report a regeneration flag'; el.className = ''; }
+      $('liveT').innerHTML = `<tr><td>Round</td><td>${round + 1}</td></tr>` + LIVE.filter((p) => text[p] != null).map((p) => `<tr><td>${esc(PIDS[p][0])}</td><td>${esc(text[p])}</td></tr>`).join('');
+      round++;
+      if (round % 3 === 0) { show(); try { localStorage.setItem('mb_drive_log', lines.join('\n')); } catch {} }
+      await sleep(400);
+    }
+    if (missed >= 6) lines.push('The engine unit stopped answering. The log was stopped.');
+    lines.push(`rounds: ${round}`);
+    await end(before);
+    try { localStorage.setItem('mb_drive_log', lines.join('\n')); } catch {}
+  });
+
+  try {
+    const saved = localStorage.getItem('mb_drive_log');
+    if (saved) { lines = saved.split('\n'); show(); status('The last drive log is shown below.'); }
+  } catch {}
+  $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('report').value); $('copy').textContent = 'Copied'; setTimeout(() => ($('copy').textContent = 'Copy'), 1500); } catch { $('report').select(); } };
+  $('share').onclick = async () => {
+    const text = $('report').value;
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    const file = new File([text], `vito-scan-${stamp}.txt`, { type: 'text/plain' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Vito / V-Class report' });
+      else if (navigator.share) await navigator.share({ title: 'Vito / V-Class report', text });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); }
+    } catch {}
+  };
+})();
+</script>
+</body>
+</html>
