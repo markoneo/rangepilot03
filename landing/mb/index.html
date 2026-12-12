@@ -32,6 +32,16 @@
   #regen.done{border-color:var(--green)}#regen.done b{color:var(--green)}
   @keyframes pulse{50%{filter:brightness(1.18)}}
   @media (prefers-reduced-motion:reduce){#regen.on{animation:none}}
+  /* warnings */
+  #warns{background:#2a1215;border:1px solid var(--red);border-radius:16px;padding:12px 14px;margin-bottom:12px}
+  #warns h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--red);margin-bottom:6px}
+  #warns div{padding:6px 0;border-top:1px solid #4a1d22;font-size:14.5px}
+  #warns div:first-of-type{border-top:0}
+  #warns b{color:#fff}
+  #warns span{display:block;color:#fca5a5;font-size:13.5px}
+  .tile.bad{border-color:var(--red)}.tile.bad b{color:var(--red)}
+  td.bad{color:var(--red)!important}
+  td .norm{display:block;font-size:11.5px;color:var(--mute)}
   /* tiles */
   .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .tile{background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:11px 12px}
@@ -49,7 +59,9 @@
   table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
   th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);font-weight:600;text-align:right;padding-bottom:6px}
   th:first-child{text-align:left}
-  td{padding:7px 0;border-top:1px solid var(--border);text-align:right;color:var(--dim)}
+  td{padding:7px 0 7px 10px;border-top:1px solid var(--border);text-align:right;color:var(--dim);white-space:nowrap;font-size:13.5px}
+  td:first-child{padding-left:0;white-space:normal;font-size:14px}
+  td.now{font-size:14px}
   td:first-child{text-align:left;color:var(--text)}
   td.now{color:var(--text);font-weight:700}
   td small{color:var(--mute)}
@@ -94,6 +106,7 @@
 
   <section id="pDrive" hidden>
     <div id="regen"><b>Starting…</b><span></span></div>
+    <div id="warns" hidden></div>
     <div class="tiles" id="tiles"></div>
     <div class="card" id="chartCard" style="margin-top:12px" hidden>
       <h2>Exhaust temperature, last 10 minutes</h2>
@@ -113,7 +126,7 @@
       <h2>Live data</h2>
       <table><thead><tr><th>Value</th><th>Now</th><th>Min</th><th>Max</th></tr></thead><tbody id="liveRows"></tbody></table>
       <button id="resetStats" class="second">Start min / max again</button>
-      <p class="note">Minimum and maximum since connecting. Values marked test are not confirmed yet.</p>
+      <p class="note">Minimum and maximum since connecting. The normal range is under each name; a value outside it for a few readings raises a warning. Values marked test are not confirmed yet.</p>
     </div>
   </section>
 
@@ -263,7 +276,7 @@
       const sec = (Date.now() - t0) / 1000, hot = sec % 60 > 25 && sec % 60 < 50, wob = Math.sin(sec / 3) * 12;
       const v = { '0100': '410098180001', '010C': '410C' + hx(Math.round((1900 + wob * 10) * 4), 4), '010D': '410D5F', '0105': '41057F', '0902': '490201' + asc('WDF44770300000000'), '03': '43010101', '07': '4700', '0101': '410181070000', '0121': '412108FC', '0131': '413119DF', '0130': '413020', '0104': '410480', '0149': '414940', '0146': '414635', '222002': '62200203DE',
         '221000': '621000' + asc('CR41-651 DEMO'), '222027': '622027' + kel(hot ? 635 + wob : 390 + wob), '222001': '622001' + kel(hot ? 555 + wob : 240 + wob), '222014': '622014' + hx(Math.round(18 + wob / 3), 4),
-        '222020': '622020' + kel(88), '222013': '622013' + kel(92), '222010': '622010' + hx(Math.round(1350 + wob * 8), 4), '222019': '622019' + hx(Math.round(9000 + wob * 100), 4), '222039': '622039' + hx(14300, 4), '224050': '624050' + hx(Math.round(22700 + sec * 26), 8),
+        '222020': '622020' + kel(88), '222013': '622013' + kel(sec % 90 > 55 && sec % 90 < 85 ? 134 : 92), '222010': '622010' + hx(Math.round(1350 + wob * 8), 4), '222019': '622019' + hx(Math.round(9000 + wob * 100), 4), '222039': '622039' + hx(14300, 4), '224050': '624050' + hx(Math.round(22700 + sec * 26), 8),
         '19020D': '5902FF0101FAE9242F976C' }[c];
       return v ? frame(v) : (c.startsWith('22') ? frame('7F2231') : 'NO DATA');
     };
@@ -291,13 +304,13 @@
       label: '2.1 diesel (OM651)',
       match: (sw) => /651/.test(sw) && /CR4/.test(sw),
       values: [
-        { key: 'exh1', main: true, id: '2027', name: 'Exhaust temp 1', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 550 },
-        { key: 'exh2', main: true, id: '2001', name: 'Exhaust temp 2', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 480 },
-        { key: 'dpfp', main: true, id: '2014', name: 'DPF pressure', unit: 'mbar', f: (b) => u16(b), test: true },
-        { key: 'cool', main: true, id: '2020', name: 'Coolant', unit: '°C', f: (b) => u16(b) / 10 - 273.15 },
-        { key: 'oil', id: '2013', name: 'Oil', unit: '°C', f: (b) => u16(b) / 10 - 273.15 },
-        { key: 'boost', main: true, id: '2010', name: 'Boost pressure', unit: 'bar', f: (b) => u16(b) / 1000, d: 2 },
-        { key: 'rail', id: '2019', name: 'Fuel pressure', unit: 'bar', f: (b) => u16(b) / 10 },
+        { key: 'exh1', main: true, id: '2027', name: 'Exhaust temp 1', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 550, normal: '150–500, up to 700 in regeneration', check: (v) => (v > 750 ? 'Exhaust very hot. Ease off and let it cool before switching off.' : null) },
+        { key: 'exh2', main: true, id: '2001', name: 'Exhaust temp 2', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 480, normal: '100–450, up to 650 in regeneration', check: (v) => (v > 700 ? 'Exhaust very hot. Ease off and let it cool before switching off.' : null) },
+        { key: 'dpfp', main: true, id: '2014', name: 'DPF pressure', unit: 'mbar', f: (b) => u16(b), test: true, normal: 'under 15 at idle, under 100 driving', check: (v, c) => (v > 150 ? 'Very high. The filter is restricted.' : c.idle && c.warm && v > 25 ? 'High at idle. The filter is restricted, or its pressure sensor or hoses are faulty.' : null) },
+        { key: 'cool', main: true, id: '2020', name: 'Coolant', unit: '°C', f: (b) => u16(b) / 10 - 273.15, normal: '80–105 when warm', check: (v, c) => (v > 110 ? 'Coolant too hot. Stop when safe and let the engine cool.' : c.mins >= 20 && c.speed > 30 && v < 65 ? 'Engine is not warming up. The thermostat may be stuck open.' : null) },
+        { key: 'oil', id: '2013', name: 'Oil', unit: '°C', f: (b) => u16(b) / 10 - 273.15, normal: '80–120 when warm', check: (v) => (v > 130 ? 'Oil too hot. Ease off and let it cool.' : null) },
+        { key: 'boost', main: true, id: '2010', name: 'Boost pressure', unit: 'bar', f: (b) => u16(b) / 1000, d: 2, normal: 'about 1.0 at idle, up to 2.9 under load', check: (v) => (v > 3.1 ? 'Boost too high. Turbo control fault.' : null) },
+        { key: 'rail', id: '2019', name: 'Fuel pressure', unit: 'bar', f: (b) => u16(b) / 10, normal: '250–400 at idle, up to 1,800 under load', check: (v, c) => (v > 1950 ? 'Fuel pressure too high. Pressure regulator or sensor.' : c.idle && c.warm && v < 200 ? 'Low at idle. Fuel filter, fuel supply or pressure regulator.' : c.idle && c.warm && v > 500 ? 'High at idle. Pressure regulator or sensor.' : null) },
         { key: 'batt', id: '2039', name: 'Battery', unit: 'V', f: (b) => u16(b) / 1000, d: 1 },
         { key: 'baro', id: '2002', name: 'Air pressure outside', unit: 'mbar', f: (b) => u16(b), slow: true },
         { key: 'since', main: true, id: '4050', name: 'Since last event', unit: 'km', f: (b) => u32(b) / 1000, d: 1, test: true, slow: true },
@@ -381,7 +394,7 @@
   // ---- drive screen ------------------------------------------------------
   let running = false;
   const now = {};
-  const record = { van: '', rows: [], regens: [] };
+  const record = { van: '', rows: [], regens: [], warnings: [] };
   let regenOn = false, hotRounds = 0, coolRounds = 0, regenStart = 0, lastEnd = 0;
   function fmt(x, d) { return x == null ? '–' : x.toFixed(d == null ? 0 : d); }
   function note(key, v) { now[key] = v; const st = stats[key]; if (!st) stats[key] = { min: v, max: v }; else { if (v < st.min) st.min = v; if (v > st.max) st.max = v; } }
@@ -403,19 +416,39 @@
   }
   function draw() {
     const tiles = [];
-    for (const d of profile.values) if (d.main) tiles.push(`<div class="tile${d.hot && now[d.key] != null && now[d.key] >= d.hot ? ' hot' : ''}"><small>${esc(d.name)}${d.test ? '<em>test</em>' : ''}</small><b>${fmt(now[d.key], d.d)}<i>${d.unit}</i></b></div>`);
+    const bad = (d) => warn[d.key] && warn[d.key].on;
+    for (const d of profile.values) if (d.main) tiles.push(`<div class="tile${bad(d) ? ' bad' : d.hot && now[d.key] != null && now[d.key] >= d.hot ? ' hot' : ''}"><small>${esc(d.name)}${d.test ? '<em>test</em>' : ''}</small><b>${fmt(now[d.key], d.d)}<i>${d.unit}</i></b></div>`);
     for (const d of STD) if (!d.slow && now[d.key] != null && !(DOUBLE[d.key] && now[DOUBLE[d.key]] != null)) tiles.push(`<div class="tile"><small>${esc(d.name)}</small><b>${fmt(now[d.key])}<i>${d.unit}</i></b></div>`);
     $('tiles').innerHTML = tiles.join('');
     const hasChart = profile.values.some((d) => d.key === 'exh1');
     $('chartCard').hidden = !hasChart;
     if (hasChart && !$('pDrive').hidden) chart();
-    if (!$('pLive').hidden) $('liveRows').innerHTML = shown().map((d) => { const st = stats[d.key]; return `<tr><td>${esc(d.name)}${d.test ? ' <small>test</small>' : ''}</td><td class="now">${fmt(now[d.key], d.d)} <small>${d.unit}</small></td><td>${st ? fmt(st.min, d.d) : '–'}</td><td>${st ? fmt(st.max, d.d) : '–'}</td></tr>`; }).join('');
+    if (!$('pLive').hidden) $('liveRows').innerHTML = shown().map((d) => { const st = stats[d.key]; return `<tr><td>${esc(d.name)}${d.test ? ' <small>test</small>' : ''}${d.normal ? `<span class="norm">normal ${esc(d.normal)}</span>` : ''}</td><td class="now${bad(d) ? ' bad' : ''}">${fmt(now[d.key], d.d)} <small>${d.unit}</small></td><td>${st ? fmt(st.min, d.d) : '–'}</td><td>${st ? fmt(st.max, d.d) : '–'}</td></tr>`; }).join('');
     const el = $('regen'), state = profile.regen(now);
     if (regenOn) { el.className = 'on'; el.innerHTML = `<b>Regeneration running</b><span>Keep the engine on and keep driving. ${Math.max(1, Math.round((Date.now() - regenStart) / 60000))} min so far.</span>`; }
     else if (lastEnd && Date.now() - lastEnd < 10 * 60000) { el.className = 'done'; el.innerHTML = '<b>Regeneration finished</b><span>Safe to switch off.</span>'; }
     else if (state === null) { el.className = ''; el.innerHTML = '<b>No regeneration alert</b><span>Not available for this van yet.</span>'; }
     else { el.className = ''; el.innerHTML = '<b>No regeneration running</b><span>Safe to switch off.</span>'; }
-    $('recInfo').textContent = `${record.rows.length} readings kept on this phone, ${record.regens.length} regeneration${record.regens.length === 1 ? '' : 's'} seen.`;
+    $('recInfo').textContent = `${record.rows.length} readings kept on this phone, ${record.regens.length} regeneration${record.regens.length === 1 ? '' : 's'} and ${record.warnings.length} warning${record.warnings.length === 1 ? '' : 's'} seen.`;
+  }
+  /** what the engine is doing, for the checks that only make sense warm or at idle */
+  const warn = {}; let runSince = 0;
+  function watch() {
+    const rpm = now.rpm || 0, speed = now.speed || 0, cool = now.cool != null ? now.cool : now.coolS;
+    if (rpm > 400) { if (!runSince) runSince = Date.now(); } else runSince = 0;
+    const c = { rpm, speed, warm: cool != null && cool >= 75, idle: rpm > 500 && rpm < 1000 && speed === 0, mins: runSince ? (Date.now() - runSince) / 60000 : 0 };
+    for (const d of profile.values) {
+      if (!d.check || now[d.key] == null) continue;
+      const w = warn[d.key] = warn[d.key] || { bad: 0, ok: 0, on: false };
+      const msg = d.check(now[d.key], c);
+      if (msg) { w.bad++; w.ok = 0; w.msg = msg; } else { w.ok++; w.bad = 0; }
+      // three readings in a row outside the range raise the warning; five back inside clear it
+      if (!w.on && w.bad >= 3) { w.on = true; beep(2); record.warnings.push({ time: new Date().toISOString(), value: d.name, reading: +now[d.key].toFixed(d.d == null ? 0 : d.d), unit: d.unit, message: msg }); }
+      else if (w.on && w.ok >= 5) w.on = false;
+    }
+    const on = profile.values.filter((d) => warn[d.key] && warn[d.key].on);
+    $('warns').hidden = !on.length;
+    $('warns').innerHTML = on.length ? `<h2>${on.length === 1 ? 'Warning' : 'Warnings'}</h2>` + on.map((d) => `<div><b>${esc(d.name)}: ${fmt(now[d.key], d.d)} ${d.unit}</b><span>${esc(warn[d.key].msg)}</span></div>`).join('') : '';
   }
   function judge() {
     const state = profile.regen(now);
@@ -452,7 +485,7 @@
           await sleep(25);
         }
         history.push({ t: Date.now(), exh1: now.exh1, exh2: now.exh2 }); if (history.length > 900) history.splice(0, 200);
-        judge(); draw();
+        judge(); watch(); draw();
         if (round % 5 === 0) keep(); // about every ten seconds
         round++;
         if (missed > 30) { $('regen').innerHTML = '<b>The van stopped answering</b><span>Ignition off? Readings continue when it answers again.</span>'; $('regen').className = ''; await sleep(4000); }
@@ -465,7 +498,7 @@
   for (const b of $('tabs').children) b.addEventListener('click', () => { if (running) draw(); });
   $('share').onclick = async () => {
     const head = ['time', ...[...STD, ...profile.values].map((d) => d.key), 'regen'].join(',');
-    const text = [`Vito / V-Class drive record`, new Date().toISOString(), `Van: ${record.van}`, `Regenerations seen: ${JSON.stringify(record.regens)}`, '', head, ...record.rows].join('\n');
+    const text = [`Vito / V-Class drive record`, new Date().toISOString(), `Van: ${record.van}`, `Regenerations seen: ${JSON.stringify(record.regens)}`, `Warnings: ${JSON.stringify(record.warnings)}`, '', head, ...record.rows].join('\n');
     const file = new File([text], `van-drive-record-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.txt`, { type: 'text/plain' });
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Van drive record' });
@@ -568,7 +601,7 @@
     btn.disabled = false; btn.textContent = 'Read fault codes again';
   };
 
-  try { const old = JSON.parse(localStorage.getItem('mb_record') || 'null'); if (old && old.rows) { record.rows = old.rows; record.regens = old.regens || []; } } catch {}
+  try { const old = JSON.parse(localStorage.getItem('mb_record') || 'null'); if (old && old.rows) { record.rows = old.rows; record.regens = old.regens || []; record.warnings = old.warnings || []; } } catch {}
 })();
 </script>
 </body>
