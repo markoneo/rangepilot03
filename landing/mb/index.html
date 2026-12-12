@@ -12,7 +12,7 @@
   body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,sans-serif;line-height:1.45;-webkit-font-smoothing:antialiased;padding:16px 14px 90px}
   main{max-width:560px;margin:0 auto}
   header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:12px}
-  h1{font-size:19px}
+  h1{font-size:19px;white-space:nowrap}
   #van{font-size:12.5px;color:var(--dim);text-align:right}
   .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:12px}
   .card h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:10px}
@@ -40,12 +40,32 @@
   .tile b i{font-style:normal;font-size:13px;color:var(--dim);font-weight:500;margin-left:3px}
   .tile.hot b{color:var(--amber)}
   .tile em{font-style:normal;font-size:10.5px;color:var(--amber);border:1px solid var(--amber);border-radius:6px;padding:0 4px;margin-left:4px;vertical-align:middle}
+  /* chart */
+  #chart{width:100%;height:auto;display:block}
+  #chart text{font:9px Inter,system-ui,sans-serif;fill:#6B7280}
+  .legend{display:flex;gap:14px;font-size:12.5px;color:var(--dim);margin-top:6px;flex-wrap:wrap}
+  .legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  /* live data */
+  table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+  th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);font-weight:600;text-align:right;padding-bottom:6px}
+  th:first-child{text-align:left}
+  td{padding:7px 0;border-top:1px solid var(--border);text-align:right;color:var(--dim)}
+  td:first-child{text-align:left;color:var(--text)}
+  td.now{color:var(--text);font-weight:700}
+  td small{color:var(--mute)}
+  .facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:4px}
+  .fact{background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:9px 11px}
+  .fact small{display:block;font-size:11.5px;color:var(--dim)}
+  .fact b{font-size:16px}
+  .fact.bad b{color:var(--red)}.fact.good b{color:var(--green)}
   /* faults */
   .fault{border-top:1px solid var(--border);padding:11px 0}
   .fault:first-child{border-top:0;padding-top:0}
   .fault .code{font-weight:700;font-variant-numeric:tabular-nums}
-  .fault .tag{font-size:11.5px;border-radius:6px;padding:1px 6px;margin-left:6px;background:var(--card2);color:var(--dim);border:1px solid var(--border)}
+  .fault .tag{white-space:nowrap;display:inline-block;font-size:11.5px;border-radius:6px;padding:1px 6px;margin-left:6px;background:var(--card2);color:var(--dim);border:1px solid var(--border)}
   .fault .tag.stored{color:var(--red);border-color:var(--red)}
+  .fault .tag.now{color:#201400;background:var(--amber);border-color:var(--amber)}
+  .fault .unit{font-size:12px;color:var(--mute);margin-left:6px}
   .fault p{font-size:14px;margin-top:3px}
   .fault p.do{color:var(--dim)}
   /* tabs */
@@ -75,6 +95,11 @@
   <section id="pDrive" hidden>
     <div id="regen"><b>Starting…</b><span></span></div>
     <div class="tiles" id="tiles"></div>
+    <div class="card" id="chartCard" style="margin-top:12px" hidden>
+      <h2>Exhaust temperature, last 10 minutes</h2>
+      <svg id="chart" viewBox="0 0 320 130" role="img" aria-label="Exhaust temperature over the last ten minutes"></svg>
+      <div class="legend"><span><i style="background:var(--amber)"></i>Exhaust 1</span><span><i style="background:var(--blue)"></i>Exhaust 2</span><span><i style="background:var(--red)"></i>Regeneration level</span></div>
+    </div>
     <div class="card" style="margin-top:12px">
       <h2>Drive record</h2>
       <div id="recInfo" class="note" style="margin-top:0">Nothing recorded yet.</div>
@@ -83,7 +108,20 @@
     <p class="note" id="profileNote"></p>
   </section>
 
+  <section id="pLive" hidden>
+    <div class="card">
+      <h2>Live data</h2>
+      <table><thead><tr><th>Value</th><th>Now</th><th>Min</th><th>Max</th></tr></thead><tbody id="liveRows"></tbody></table>
+      <button id="resetStats" class="second">Start min / max again</button>
+      <p class="note">Minimum and maximum since connecting. Values marked test are not confirmed yet.</p>
+    </div>
+  </section>
+
   <section id="pFaults" hidden>
+    <div class="card" id="factsCard" hidden>
+      <h2>Engine unit</h2>
+      <div class="facts" id="facts"></div>
+    </div>
     <div class="card">
       <h2>Fault codes</h2>
       <div id="faultList"><p class="note" style="margin-top:0">Press the button to read the fault codes.</p></div>
@@ -95,6 +133,7 @@
 
 <nav id="tabs" hidden>
   <button data-p="pDrive" class="on">Drive</button>
+  <button data-p="pLive">Live data</button>
   <button data-p="pFaults">Faults</button>
 </nav>
 
@@ -222,10 +261,10 @@
     const answer = (c) => {
       if (c.startsWith('AT')) { if (c.startsWith('ATSH')) h = c.slice(4); return 'OK'; }
       const sec = (Date.now() - t0) / 1000, hot = sec % 60 > 25 && sec % 60 < 50, wob = Math.sin(sec / 3) * 12;
-      const v = { '0100': '410098180001', '010C': '410C' + hx(Math.round((1900 + wob * 10) * 4), 4), '010D': '410D5F', '0105': '41057F', '0902': '490201' + asc('WDF44770300000000'), '03': '43010101', '07': '4700',
+      const v = { '0100': '410098180001', '010C': '410C' + hx(Math.round((1900 + wob * 10) * 4), 4), '010D': '410D5F', '0105': '41057F', '0902': '490201' + asc('WDF44770300000000'), '03': '43010101', '07': '4700', '0101': '410181070000', '0121': '412108FC', '0131': '413119DF', '0130': '413020', '0104': '410480', '0149': '414940', '0146': '414635', '222002': '62200203DE',
         '221000': '621000' + asc('CR41-651 DEMO'), '222027': '622027' + kel(hot ? 635 + wob : 390 + wob), '222001': '622001' + kel(hot ? 555 + wob : 240 + wob), '222014': '622014' + hx(Math.round(18 + wob / 3), 4),
         '222020': '622020' + kel(88), '222013': '622013' + kel(92), '222010': '622010' + hx(Math.round(1350 + wob * 8), 4), '222019': '622019' + hx(Math.round(9000 + wob * 100), 4), '222039': '622039' + hx(14300, 4), '224050': '624050' + hx(Math.round(22700 + sec * 26), 8),
-        '19020D': '5902FF0101FA68242F976C' }[c];
+        '19020D': '5902FF0101FAE9242F976C' }[c];
       return v ? frame(v) : (c.startsWith('22') ? frame('7F2231') : 'NO DATA');
     };
     link = { up: () => true, write: async (bytes) => { const c = new TextDecoder().decode(bytes).trim(); setTimeout(() => feed(answer(c) + '\r\r>'), 15); } };
@@ -235,7 +274,7 @@
     running = false;
     status('The adapter disconnected. Connect again.', 'bad');
     $('van').textContent = 'Not connected';
-    $('tabs').hidden = true; $('pDrive').hidden = true; $('pFaults').hidden = true; $('pConnect').hidden = false;
+    $('tabs').hidden = true; $('pDrive').hidden = true; $('pLive').hidden = true; $('pFaults').hidden = true; $('pConnect').hidden = false;
     if (waiter) { const w = waiter; waiter = null; w(); }
   }
 
@@ -252,15 +291,16 @@
       label: '2.1 diesel (OM651)',
       match: (sw) => /651/.test(sw) && /CR4/.test(sw),
       values: [
-        { key: 'exh1', id: '2027', name: 'Exhaust temperature 1', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 550 },
-        { key: 'exh2', id: '2001', name: 'Exhaust temperature 2', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 480 },
-        { key: 'dpfp', id: '2014', name: 'DPF pressure', unit: 'mbar', f: (b) => u16(b), test: true },
-        { key: 'cool', id: '2020', name: 'Coolant', unit: '°C', f: (b) => u16(b) / 10 - 273.15 },
+        { key: 'exh1', main: true, id: '2027', name: 'Exhaust temp 1', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 550 },
+        { key: 'exh2', main: true, id: '2001', name: 'Exhaust temp 2', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 480 },
+        { key: 'dpfp', main: true, id: '2014', name: 'DPF pressure', unit: 'mbar', f: (b) => u16(b), test: true },
+        { key: 'cool', main: true, id: '2020', name: 'Coolant', unit: '°C', f: (b) => u16(b) / 10 - 273.15 },
         { key: 'oil', id: '2013', name: 'Oil', unit: '°C', f: (b) => u16(b) / 10 - 273.15 },
-        { key: 'boost', id: '2010', name: 'Boost pressure', unit: 'bar', f: (b) => u16(b) / 1000, d: 2 },
+        { key: 'boost', main: true, id: '2010', name: 'Boost pressure', unit: 'bar', f: (b) => u16(b) / 1000, d: 2 },
         { key: 'rail', id: '2019', name: 'Fuel pressure', unit: 'bar', f: (b) => u16(b) / 10 },
         { key: 'batt', id: '2039', name: 'Battery', unit: 'V', f: (b) => u16(b) / 1000, d: 1 },
-        { key: 'since', id: '4050', name: 'Since last event', unit: 'km', f: (b) => u32(b) / 1000, d: 1, test: true, slow: true },
+        { key: 'baro', id: '2002', name: 'Air pressure outside', unit: 'mbar', f: (b) => u16(b), slow: true },
+        { key: 'since', main: true, id: '4050', name: 'Since last event', unit: 'km', f: (b) => u32(b) / 1000, d: 1, test: true, slow: true },
       ],
       // a regeneration heats the exhaust far above anything normal driving reaches
       regen: (v) => (v.exh2 != null && v.exh2 >= 480) || (v.exh1 != null && v.exh1 >= 600) ? true : (v.exh1 == null && v.exh2 == null ? null : false),
@@ -278,7 +318,14 @@
     { key: 'rpm', p: '0C', name: 'Engine speed', unit: 'rpm', f: (b) => u16(b) / 4 },
     { key: 'speed', p: '0D', name: 'Speed', unit: 'km/h', f: (b) => b[0] },
     { key: 'coolS', p: '05', name: 'Coolant', unit: '°C', f: (b) => b[0] - 40 },
+    // asked less often; left out for a van that does not report them
+    { key: 'load', p: '04', name: 'Engine load', unit: '%', f: (b) => b[0] / 2.55, slow: true },
+    { key: 'pedal', p: '49', name: 'Accelerator pedal', unit: '%', f: (b) => b[0] / 2.55, slow: true },
+    { key: 'oilS', p: '5C', name: 'Oil', unit: '°C', f: (b) => b[0] - 40, slow: true },
+    { key: 'outside', p: '46', name: 'Outside temperature', unit: '°C', f: (b) => b[0] - 40, slow: true },
+    { key: 'volt', p: '42', name: 'Unit voltage', unit: 'V', f: (b) => u16(b) / 1000, d: 1, slow: true },
   ];
+  const DOUBLE = { coolS: 'cool', oilS: 'oil', volt: 'batt' }; // standard value not shown when the engine's own is there
   let profile = PROFILES.generic, engine = '7E0', vanText = '';
   void K;
 
@@ -296,7 +343,7 @@
     const vin = Object.values(v.all).map((h) => (h.startsWith('4902') ? textOf(h.slice(6)) : '')).find((s) => s.length >= 11) || '';
     const sw = textOf((await ask(engine, '221000', 4000)).hex.slice(6));
     profile = Object.values(PROFILES).find((p) => p.match(sw));
-    vanText = `${/^.{3}447/.test(vin) ? 'Vito / V-Class' : 'Van'} · ${profile.label}`;
+    vanText = profile.label;
     record.van = `${vin.slice(0, 11)} ${sw.slice(0, 40)}`;
     $('van').textContent = vanText;
     $('profileNote').textContent = profile.note;
@@ -310,7 +357,7 @@
 
   // ---- tabs --------------------------------------------------------------
   function show(p) {
-    for (const s of ['pDrive', 'pFaults']) $(s).hidden = s !== p;
+    for (const s of ['pDrive', 'pLive', 'pFaults']) $(s).hidden = s !== p;
     for (const b of $('tabs').children) b.className = b.dataset.p === p ? 'on' : '';
   }
   for (const b of $('tabs').children) b.onclick = () => show(b.dataset.p);
@@ -337,11 +384,32 @@
   const record = { van: '', rows: [], regens: [] };
   let regenOn = false, hotRounds = 0, coolRounds = 0, regenStart = 0, lastEnd = 0;
   function fmt(x, d) { return x == null ? '–' : x.toFixed(d == null ? 0 : d); }
+  function note(key, v) { now[key] = v; const st = stats[key]; if (!st) stats[key] = { min: v, max: v }; else { if (v < st.min) st.min = v; if (v > st.max) st.max = v; } }
+  const stats = {}, history = [], dead = {};
+  const shown = () => [...profile.values, ...STD.filter((d) => now[d.key] != null && !(DOUBLE[d.key] && now[DOUBLE[d.key]] != null))];
+  function chart() {
+    const W = 320, H = 130, L = 26, B = 14, top = 700, span = 10 * 60000, t1 = Date.now();
+    const x = (t) => L + (W - L - 4) * (1 - (t1 - t) / span), y = (v) => (H - B) * (1 - Math.max(0, Math.min(top, v)) / top) + 2;
+    let g = '';
+    for (const v of [0, 200, 400, 600]) g += `<line x1="${L}" x2="${W - 4}" y1="${y(v)}" y2="${y(v)}" stroke="#1F2937" stroke-width="1"/><text x="${L - 4}" y="${y(v) + 3}" text-anchor="end">${v}</text>`;
+    for (const m of [10, 5, 0]) g += `<text x="${x(t1 - m * 60000)}" y="${H - 2}" text-anchor="${m === 10 ? 'start' : m ? 'middle' : 'end'}">${m ? `${m} min ago` : 'now'}</text>`;
+    g += `<line x1="${L}" x2="${W - 4}" y1="${y(600)}" y2="${y(600)}" stroke="#EF4444" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/>`;
+    const pts = history.filter((h) => t1 - h.t <= span);
+    for (const [k, c] of [['exh2', '#3B82F6'], ['exh1', '#F59E0B']]) {
+      const line = pts.filter((h) => h[k] != null).map((h) => `${x(h.t).toFixed(1)},${y(h[k]).toFixed(1)}`).join(' ');
+      if (line) g += `<polyline points="${line}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+    $('chart').innerHTML = g;
+  }
   function draw() {
     const tiles = [];
-    for (const d of profile.values) tiles.push(`<div class="tile${d.hot && now[d.key] != null && now[d.key] >= d.hot ? ' hot' : ''}"><small>${esc(d.name)}${d.test ? '<em>test</em>' : ''}</small><b>${fmt(now[d.key], d.d)}<i>${d.unit}</i></b></div>`);
-    for (const d of STD) if (now[d.key] != null && !(d.key === 'coolS' && now.cool != null)) tiles.push(`<div class="tile"><small>${esc(d.name)}</small><b>${fmt(now[d.key])}<i>${d.unit}</i></b></div>`);
+    for (const d of profile.values) if (d.main) tiles.push(`<div class="tile${d.hot && now[d.key] != null && now[d.key] >= d.hot ? ' hot' : ''}"><small>${esc(d.name)}${d.test ? '<em>test</em>' : ''}</small><b>${fmt(now[d.key], d.d)}<i>${d.unit}</i></b></div>`);
+    for (const d of STD) if (!d.slow && now[d.key] != null && !(DOUBLE[d.key] && now[DOUBLE[d.key]] != null)) tiles.push(`<div class="tile"><small>${esc(d.name)}</small><b>${fmt(now[d.key])}<i>${d.unit}</i></b></div>`);
     $('tiles').innerHTML = tiles.join('');
+    const hasChart = profile.values.some((d) => d.key === 'exh1');
+    $('chartCard').hidden = !hasChart;
+    if (hasChart && !$('pDrive').hidden) chart();
+    if (!$('pLive').hidden) $('liveRows').innerHTML = shown().map((d) => { const st = stats[d.key]; return `<tr><td>${esc(d.name)}${d.test ? ' <small>test</small>' : ''}</td><td class="now">${fmt(now[d.key], d.d)} <small>${d.unit}</small></td><td>${st ? fmt(st.min, d.d) : '–'}</td><td>${st ? fmt(st.max, d.d) : '–'}</td></tr>`; }).join('');
     const el = $('regen'), state = profile.regen(now);
     if (regenOn) { el.className = 'on'; el.innerHTML = `<b>Regeneration running</b><span>Keep the engine on and keep driving. ${Math.max(1, Math.round((Date.now() - regenStart) / 60000))} min so far.</span>`; }
     else if (lastEnd && Date.now() - lastEnd < 10 * 60000) { el.className = 'done'; el.innerHTML = '<b>Regeneration finished</b><span>Safe to switch off.</span>'; }
@@ -372,15 +440,18 @@
     while (running && link && link.up()) {
       try {
         for (const d of STD) {
+          if (dead[d.key] >= 3 || (d.slow && round % 5)) continue;
           const a = (await ask(engine, `01${d.p}`, 2500)).hex;
-          if (a.startsWith(`41${d.p}`)) { now[d.key] = d.f(bytesOf(a.slice(4))); missed = 0; } else missed++;
+          if (a.startsWith(`41${d.p}`)) { note(d.key, d.f(bytesOf(a.slice(4)))); missed = 0; dead[d.key] = 0; }
+          else if (d.slow) dead[d.key] = (dead[d.key] || 0) + 1; else missed++;
         }
         for (const d of profile.values) {
           if (d.slow && round % 10) continue;
           const a = (await ask(engine, `22${d.id}`, 2500)).hex;
-          if (a.startsWith(`62${d.id}`)) now[d.key] = d.f(bytesOf(a.slice(6)));
+          if (a.startsWith(`62${d.id}`)) note(d.key, d.f(bytesOf(a.slice(6))));
           await sleep(25);
         }
+        history.push({ t: Date.now(), exh1: now.exh1, exh2: now.exh2 }); if (history.length > 900) history.splice(0, 200);
         judge(); draw();
         if (round % 5 === 0) keep(); // about every ten seconds
         round++;
@@ -390,6 +461,8 @@
     }
     running = false;
   }
+  $('resetStats').onclick = () => { for (const k of Object.keys(stats)) delete stats[k]; draw(); };
+  for (const b of $('tabs').children) b.addEventListener('click', () => { if (running) draw(); });
   $('share').onclick = async () => {
     const head = ['time', ...[...STD, ...profile.values].map((d) => d.key), 'regen'].join(',');
     const text = [`Vito / V-Class drive record`, new Date().toISOString(), `Van: ${record.van}`, `Regenerations seen: ${JSON.stringify(record.regens)}`, '', head, ...record.rows].join('\n');
@@ -453,25 +526,39 @@
     const btn = $('readFaults');
     btn.disabled = true; btn.textContent = 'Reading…';
     try {
-      const got = {}; // code -> { stored, pending, detail }
-      const add = (code, k, detail) => { got[code] = got[code] || {}; got[code][k] = true; if (detail) got[code].detail = detail; };
+      // what the engine unit says about itself: lamp, and how long since the codes were last cleared
+      const fact = async (p) => { const a = (await ask(engine, `01${p}`, 3000)).hex; return a.startsWith(`41${p}`) ? bytesOf(a.slice(4)) : null; };
+      const f01 = await fact('01'), f21 = await fact('21'), f31 = await fact('31'), f30 = await fact('30'), f4d = await fact('4D');
+      const facts = [];
+      if (f01) facts.push(`<div class="fact ${f01[0] & 128 ? 'bad' : 'good'}"><small>Engine light</small><b>${f01[0] & 128 ? 'ON' : 'Off'}</b></div>`, `<div class="fact"><small>Emission codes stored</small><b>${f01[0] & 127}</b></div>`);
+      if (f21) facts.push(`<div class="fact${u16(f21) ? ' bad' : ''}"><small>Driven with engine light on</small><b>${u16(f21).toLocaleString('en')} km</b></div>`);
+      if (f4d) facts.push(`<div class="fact"><small>Time with engine light on</small><b>${Math.round(u16(f4d) / 60)} h</b></div>`);
+      if (f31) facts.push(`<div class="fact"><small>Since codes were cleared</small><b>${u16(f31).toLocaleString('en')} km</b></div>`);
+      if (f30) facts.push(`<div class="fact"><small>Warm-ups since cleared</small><b>${f30[0]}</b></div>`);
+      $('facts').innerHTML = facts.join(''); $('factsCard').hidden = !facts.length;
+
+      const got = {}; // full code -> { code, sub, unit, st, standard: {stored, pending} }
+      const std = {};
       for (const [mode, k] of [['03', 'stored'], ['07', 'pending']]) {
         const r = await ask('7DF', mode, 6000);
         const ok = (parseInt(mode, 16) + 0x40).toString(16).toUpperCase();
-        for (const u of Object.keys(r.all)) if (r.all[u].startsWith(ok)) { const b = bytesOf(r.all[u]).slice(2); for (let i = 0; i + 1 < b.length; i += 2) if (b[i] || b[i + 1]) add(dtc(b[i], b[i + 1]), k); }
+        for (const u of Object.keys(r.all)) if (r.all[u].startsWith(ok)) { const b = bytesOf(r.all[u]).slice(2); for (let i = 0; i + 1 < b.length; i += 2) if (b[i] || b[i + 1]) { const c = dtc(b[i], b[i + 1]); std[c] = std[c] || { unit: u }; std[c][k] = true; } }
       }
       // each unit's own list holds more than the standard one (for example DPF codes that do not light the engine lamp)
       for (const unit of units) {
         const a = (await ask(unit, '19020D', 8000)).hex;
         if (!a.startsWith('5902')) continue;
         const b = bytesOf(a).slice(3);
-        for (let i = 0; i + 3 < b.length; i += 4) { const st = b[i + 3]; add(dtc(b[i], b[i + 1]), st & 8 ? 'stored' : st & 4 ? 'pending' : 'old', hx(b[i + 2], 2)); }
+        for (let i = 0; i + 3 < b.length; i += 4) { const c = dtc(b[i], b[i + 1]); got[`${c}-${hx(b[i + 2], 2)}`] = { code: c, sub: hx(b[i + 2], 2), unit, st: b[i + 3] }; }
       }
-      const list = Object.keys(got).sort((x, y) => (got[y].stored ? 1 : 0) - (got[x].stored ? 1 : 0) || x.localeCompare(y));
-      $('faultList').innerHTML = list.length ? list.map((code) => {
-        const t = explain(code), g = got[code];
-        const tag = g.stored ? '<span class="tag stored">stored</span>' : g.pending ? '<span class="tag">pending</span>' : '<span class="tag">earlier</span>';
-        return `<div class="fault"><span class="code">${code}</span>${tag}` +
+      for (const c of Object.keys(std)) if (!Object.values(got).some((g) => g.code === c)) got[c] = { code: c, sub: '', unit: std[c].unit, st: (std[c].stored ? 8 : 0) | (std[c].pending ? 4 : 0) };
+      const rank = (g) => (g.st & 1 ? 4 : 0) + (g.st & 8 ? 2 : 0) + (g.st & 4 ? 1 : 0);
+      const list = Object.keys(got).sort((x, y) => rank(got[y]) - rank(got[x]) || x.localeCompare(y));
+      const UNITS = { '7E0': 'engine', '7E1': 'gearbox', '7E4': 'emissions unit' };
+      $('faultList').innerHTML = list.length ? list.map((key) => {
+        const g = got[key], t = explain(g.code);
+        const tags = (g.st & 1 ? '<span class="tag now">active now</span>' : '') + (g.st & 8 ? '<span class="tag stored">stored</span>' : '') + (g.st & 4 ? '<span class="tag">pending</span>' : '') + (g.st & 128 ? '<span class="tag stored">engine light</span>' : '') + (!(g.st & 13) ? '<span class="tag">earlier</span>' : '');
+        return `<div class="fault"><span class="code">${esc(key)}</span>${tags}<span class="unit">${UNITS[g.unit] || g.unit}</span>` +
           (t ? `<p><b>${esc(t[0])}.</b> ${esc(t[1])}</p><p class="do">Check first: ${esc(t[2])}</p>` : '<p>No description in the app yet for this code. Send it to us and we add it.</p>') + '</div>';
       }).join('') : '<p style="color:var(--green);font-weight:600">No fault codes stored.</p>';
       record.faults = list.join(' ');
