@@ -91,6 +91,8 @@
   .fault .unit{font-size:12px;color:var(--mute);margin-left:6px}
   .fault p{font-size:14px;margin-top:3px}
   .fault p.do{color:var(--dim)}
+  label{display:block;font-size:13px;color:var(--dim);margin:10px 0 4px}
+  input{width:100%;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);font:inherit;font-size:16px;padding:10px 12px}
   /* tabs */
   nav{position:fixed;left:0;right:0;bottom:0;background:#0d131b;border-top:1px solid var(--border);display:flex;padding:6px max(10px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom))}
   nav button{margin:0;background:none;color:var(--dim);font-size:13.5px;font-weight:600;padding:10px 4px;border-radius:10px}
@@ -162,6 +164,17 @@
       <div id="goneList"></div>
       <button id="readFaults">Read fault codes</button>
       <p class="note">Codes are only read here, never cleared.</p>
+    </div>
+    <div class="card">
+      <h2>Report for the mechanic</h2>
+      <label for="rVan">Van and plate</label>
+      <input id="rVan" placeholder="e.g. Vito, KP AB-123" autocomplete="off">
+      <label for="rKm">Kilometres on the dashboard</label>
+      <input id="rKm" inputmode="numeric" placeholder="e.g. 344429" autocomplete="off">
+      <label for="rNote">What is wrong, in your words (optional)</label>
+      <input id="rNote" placeholder="e.g. less power uphill, engine light came on Friday" autocomplete="off">
+      <button id="mech">Send report to mechanic (PDF)</button>
+      <p class="note">One PDF with the fault codes, the measured values against their normal ranges, the health check and the warnings. It includes the van's VIN.</p>
     </div>
   </section>
 </main>
@@ -326,16 +339,16 @@
       label: '2.1 diesel (OM651)',
       match: (sw) => /651/.test(sw) && /CR4/.test(sw),
       values: [
-        { key: 'exh1', main: true, id: '2027', name: 'Exhaust temp 1', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 550, normal: '150–500, up to 700 in regeneration', check: (v) => (v > 750 ? 'Exhaust very hot. Ease off and let it cool before switching off.' : null) },
-        { key: 'exh2', main: true, id: '2001', name: 'Exhaust temp 2', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 480, normal: '100–450, up to 650 in regeneration', check: (v) => (v > 700 ? 'Exhaust very hot. Ease off and let it cool before switching off.' : null) },
-        { key: 'dpfp', main: true, id: '2014', name: 'DPF pressure', unit: 'mbar', f: (b) => u16(b), test: true, normal: 'under 15 at idle, under 100 driving', check: (v, c) => (v > 150 ? 'Very high. The filter is restricted.' : c.idle && c.warm && v > 25 ? 'High at idle. The filter is restricted, or its pressure sensor or hoses are faulty.' : null) },
-        { key: 'cool', main: true, id: '2020', name: 'Coolant', unit: '°C', f: (b) => u16(b) / 10 - 273.15, normal: '80–105 when warm', check: (v, c) => (v > 110 ? 'Coolant too hot. Stop when safe and let the engine cool.' : c.mins >= 20 && c.speed > 30 && v < 65 ? 'Engine is not warming up. The thermostat may be stuck open.' : null) },
-        { key: 'oil', id: '2013', name: 'Oil', unit: '°C', f: (b) => u16(b) / 10 - 273.15, normal: '80–120 when warm', check: (v) => (v > 130 ? 'Oil too hot. Ease off and let it cool.' : null) },
-        { key: 'boost', main: true, id: '2010', name: 'Boost pressure', unit: 'bar', f: (b) => u16(b) / 1000, d: 2, normal: 'about 1.0 at idle, up to 2.9 under load', check: (v) => (v > 3.1 ? 'Boost too high. Turbo control fault.' : null) },
-        { key: 'rail', id: '2019', name: 'Fuel pressure', unit: 'bar', f: (b) => u16(b) / 10, normal: '250–400 at idle, up to 1,800 under load', check: (v, c) => (v > 1950 ? 'Fuel pressure too high. Pressure regulator or sensor.' : c.idle && c.warm && v < 200 ? 'Low at idle. Fuel filter, fuel supply or pressure regulator.' : c.idle && c.warm && v > 500 ? 'High at idle. Pressure regulator or sensor.' : null) },
-        { key: 'batt', id: '2039', name: 'Battery', unit: 'V', f: (b) => u16(b) / 1000, d: 1 },
-        { key: 'baro', id: '2002', name: 'Air pressure outside', unit: 'mbar', f: (b) => u16(b), slow: true },
-        { key: 'since', main: true, id: '4050', name: 'Since last event', unit: 'km', f: (b) => u32(b) / 1000, d: 1, test: true, slow: true },
+        { key: 'exh1', main: true, id: '2027', pro: 'Exhaust gas temperature, sensor 1', name: 'Exhaust temp 1', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 550, normal: '150–500, up to 700 in regeneration', check: (v) => (v > 750 ? 'Exhaust very hot. Ease off and let it cool before switching off.' : null) },
+        { key: 'exh2', main: true, id: '2001', pro: 'Exhaust gas temperature, sensor 2', name: 'Exhaust temp 2', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 480, normal: '100–450, up to 650 in regeneration', check: (v) => (v > 700 ? 'Exhaust very hot. Ease off and let it cool before switching off.' : null) },
+        { key: 'dpfp', main: true, id: '2014', pro: 'DPF differential pressure', name: 'DPF pressure', unit: 'mbar', f: (b) => u16(b), test: true, normal: 'under 15 at idle, under 100 driving', check: (v, c) => (v > 150 ? 'Very high. The filter is restricted.' : c.idle && c.warm && v > 25 ? 'High at idle. The filter is restricted, or its pressure sensor or hoses are faulty.' : null) },
+        { key: 'cool', main: true, id: '2020', pro: 'Coolant temperature', name: 'Coolant', unit: '°C', f: (b) => u16(b) / 10 - 273.15, normal: '80–105 when warm', check: (v, c) => (v > 110 ? 'Coolant too hot. Stop when safe and let the engine cool.' : c.mins >= 20 && c.speed > 30 && v < 65 ? 'Engine is not warming up. The thermostat may be stuck open.' : null) },
+        { key: 'oil', id: '2013', pro: 'Engine oil temperature', name: 'Oil', unit: '°C', f: (b) => u16(b) / 10 - 273.15, normal: '80–120 when warm', check: (v) => (v > 130 ? 'Oil too hot. Ease off and let it cool.' : null) },
+        { key: 'boost', main: true, id: '2010', pro: 'Boost pressure (absolute)', name: 'Boost pressure', unit: 'bar', f: (b) => u16(b) / 1000, d: 2, normal: 'about 1.0 at idle, up to 2.9 under load', check: (v) => (v > 3.1 ? 'Boost too high. Turbo control fault.' : null) },
+        { key: 'rail', id: '2019', pro: 'Fuel rail pressure', name: 'Fuel pressure', unit: 'bar', f: (b) => u16(b) / 10, normal: '250–400 at idle, up to 1,800 under load', check: (v, c) => (v > 1950 ? 'Fuel pressure too high. Pressure regulator or sensor.' : c.idle && c.warm && v < 200 ? 'Low at idle. Fuel filter, fuel supply or pressure regulator.' : c.idle && c.warm && v > 500 ? 'High at idle. Pressure regulator or sensor.' : null) },
+        { key: 'batt', id: '2039', pro: 'Battery voltage (engine unit)', name: 'Battery', unit: 'V', f: (b) => u16(b) / 1000, d: 1 },
+        { key: 'baro', id: '2002', pro: 'Atmospheric pressure', name: 'Air pressure outside', unit: 'mbar', f: (b) => u16(b), slow: true },
+        { key: 'since', main: true, id: '4050', pro: 'Distance since last event (unverified counter)', name: 'Since last event', unit: 'km', f: (b) => u32(b) / 1000, d: 1, test: true, slow: true },
       ],
       // a regeneration heats the exhaust far above anything normal driving reaches
       regen: (v) => (v.exh2 != null && v.exh2 >= 480) || (v.exh1 != null && v.exh1 >= 600) ? true : (v.exh1 == null && v.exh2 == null ? null : false),
@@ -350,15 +363,15 @@
     },
   };
   const STD = [
-    { key: 'rpm', p: '0C', name: 'Engine speed', unit: 'rpm', f: (b) => u16(b) / 4 },
-    { key: 'speed', p: '0D', name: 'Speed', unit: 'km/h', f: (b) => b[0] },
-    { key: 'coolS', p: '05', name: 'Coolant', unit: '°C', f: (b) => b[0] - 40 },
+    { key: 'rpm', p: '0C', pro: 'Engine speed', name: 'Engine speed', unit: 'rpm', f: (b) => u16(b) / 4 },
+    { key: 'speed', p: '0D', pro: 'Vehicle speed', name: 'Speed', unit: 'km/h', f: (b) => b[0] },
+    { key: 'coolS', p: '05', pro: 'Coolant temperature', name: 'Coolant', unit: '°C', f: (b) => b[0] - 40 },
     // asked less often; left out for a van that does not report them
-    { key: 'load', p: '04', name: 'Engine load', unit: '%', f: (b) => b[0] / 2.55, slow: true },
-    { key: 'pedal', p: '49', name: 'Accelerator pedal', unit: '%', f: (b) => b[0] / 2.55, slow: true },
-    { key: 'oilS', p: '5C', name: 'Oil', unit: '°C', f: (b) => b[0] - 40, slow: true },
-    { key: 'outside', p: '46', name: 'Outside temperature', unit: '°C', f: (b) => b[0] - 40, slow: true },
-    { key: 'volt', p: '42', name: 'Unit voltage', unit: 'V', f: (b) => u16(b) / 1000, d: 1, slow: true },
+    { key: 'load', p: '04', pro: 'Calculated engine load', name: 'Engine load', unit: '%', f: (b) => b[0] / 2.55, slow: true },
+    { key: 'pedal', p: '49', pro: 'Accelerator pedal position', name: 'Accelerator pedal', unit: '%', f: (b) => b[0] / 2.55, slow: true },
+    { key: 'oilS', p: '5C', pro: 'Engine oil temperature', name: 'Oil', unit: '°C', f: (b) => b[0] - 40, slow: true },
+    { key: 'outside', p: '46', pro: 'Ambient temperature', name: 'Outside temperature', unit: '°C', f: (b) => b[0] - 40, slow: true },
+    { key: 'volt', p: '42', pro: 'Control unit voltage', name: 'Unit voltage', unit: 'V', f: (b) => u16(b) / 1000, d: 1, slow: true },
   ];
   const DOUBLE = { coolS: 'cool', oilS: 'oil', volt: 'batt' }; // standard value not shown when the engine's own is there
   let profile = PROFILES.generic, engine = '7E0', vanText = '';
@@ -375,10 +388,12 @@
     engine = found.includes('7E0') ? '7E0' : found[0];
     units = found;
     const v = await ask('7DF', '0902', 6000);
+    vinFull = '';
     const vin = Object.values(v.all).map((h) => (h.startsWith('4902') ? textOf(h.slice(6)) : '')).find((s) => s.length >= 11) || '';
     const sw = textOf((await ask(engine, '221000', 4000)).hex.slice(6));
     profile = Object.values(PROFILES).find((p) => p.match(sw));
     vanText = profile.label;
+    vinFull = vin.slice(0, 17); swText = sw.slice(0, 60); // kept in memory only, for the mechanic's report
     record.van = `${vin.slice(0, 11)} ${sw.slice(0, 40)}`;
     { let h = 7; for (const ch of vin) h = (h * 31 + ch.charCodeAt(0)) >>> 0; vanKey = `mb_faults_${h.toString(36)}`; } // which van, without keeping its VIN
     $('van').textContent = vanText;
@@ -388,7 +403,7 @@
     try { lock = await navigator.wakeLock.request('screen'); } catch {}
     loop();
   }
-  let lock = null, units = ['7E0'], vanKey = 'mb_faults_x';
+  let lock = null, units = ['7E0'], vanKey = 'mb_faults_x', vinFull = '', swText = '';
   document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && running) { try { lock = await navigator.wakeLock.request('screen'); } catch {} } });
 
   // ---- tabs --------------------------------------------------------------
@@ -546,7 +561,7 @@
   $('resetStats').onclick = () => { for (const k of Object.keys(stats)) delete stats[k]; trip.ms = 0; trip.km = 0; sessionRegens = 0; sessionWarns = 0; draw(); };
   for (const b of $('tabs').children) b.addEventListener('click', () => { if (running) draw(); });
   /** One look at everything the app knows, against what is normal for a warm engine at idle. */
-  let lastFaults = null;
+  let lastFaults = null, lastRead = null, lastHealth = null;
   $('runHealth').onclick = () => {
     const rpm = now.rpm || 0, speed = now.speed || 0, cool = now.cool != null ? now.cool : now.coolS, oil = now.oil != null ? now.oil : now.oilS;
     const warm = cool != null && cool >= 75, idle = rpm > 500 && rpm < 1000 && speed === 0, runs = rpm > 400;
@@ -569,7 +584,105 @@
     const head = off ? `<p style="color:var(--red);font-weight:700;margin-bottom:6px">${off} to look at</p>` : later ? `<p style="font-weight:700;margin-bottom:6px">Nothing wrong found, ${later} not checked yet</p>` : '<p style="color:var(--green);font-weight:700;margin-bottom:6px">All checked values are normal</p>';
     const LABEL = { ok: 'OK', off: 'Check', later: 'Later' };
     $('health').innerHTML = head + rows.map(([st, n, t]) => `<div class="check"><i class="${st}">${LABEL[st]}</i><div><b>${esc(n)}</b> <span>${esc(t)}</span></div></div>`).join('');
+    lastHealth = { time: new Date(), rows, idle, warm };
     $('runHealth').textContent = 'Run health check again';
+  };
+  /** A PDF a workshop can read: standard code notation, workshop names for the values, units, and normal ranges. */
+  function loadPdf() {
+    return new Promise((resolve, reject) => {
+      if (window.jspdf) return resolve();
+      const sc = document.createElement('script'); sc.src = 'jspdf.umd.min.js'; sc.onload = () => resolve(); sc.onerror = () => reject(new Error('The PDF part of the app did not load. Check the connection and try again.'));
+      document.head.appendChild(sc);
+    });
+  }
+  const clean = (t) => String(t).replace(/[–—]/g, '-').replace(/[^\x20-\x7E°±µ·éèàüöäßŠšŽž]/g, (c) => ({ 'č': 'c', 'Č': 'C', 'ć': 'c', 'Ć': 'C', 'đ': 'd', 'Đ': 'D' }[c] || ''));
+  function buildReport() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const L = 15, R = 195, W = R - L; let y = 16;
+    const room = (h) => { if (y + h > 282) { doc.addPage(); y = 16; } };
+    const text = (t, x, size, style, color, maxW) => { doc.setFont('helvetica', style || 'normal'); doc.setFontSize(size); doc.setTextColor(...(color || [20, 20, 20])); const lines = doc.splitTextToSize(clean(t), maxW || W); doc.text(lines, x, y); return lines.length; };
+    const para = (t, size, style, color, x, maxW) => { const lines = doc.splitTextToSize(clean(t), maxW || W - ((x || L) - L)); doc.setFontSize(size); room(lines.length * size * 0.42 + 1); const n = text(t, x || L, size, style, color, maxW || W - ((x || L) - L)); y += n * size * 0.42 + 1; };
+    const head = (t) => { room(14); y += 4; doc.setFillColor(235, 238, 242); doc.rect(L, y - 4.6, W, 6.6, 'F'); text(t, L + 2, 10.5, 'bold'); y += 6; };
+    const row = (cells, xs, size, style, color, noLine) => { // one table row, cells wrapped to their column
+      doc.setFont('helvetica', style || 'normal'); doc.setFontSize(size);
+      const wrapped = cells.map((c, i) => doc.splitTextToSize(clean(c), (xs[i + 1] || R) - xs[i] - 2));
+      const h = Math.max(...wrapped.map((w) => w.length)) * size * 0.42 + 1.6;
+      room(h); doc.setTextColor(...(color || [20, 20, 20]));
+      wrapped.forEach((w, i) => doc.text(w, xs[i], y));
+      y += h; if (!noLine) { doc.setDrawColor(225); doc.line(L, y - 3.4, R, y - 3.4); }
+    };
+    const when = new Date();
+    text('Vehicle diagnostic report', L, 17, 'bold'); y += 7;
+    para(`Read out over the OBD socket on ${when.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })} at ${when.toTimeString().slice(0, 5)}. Read-only: nothing was cleared or changed.`, 9.5, 'normal', [90, 90, 90]);
+    y += 1;
+    const info = [['Vehicle', $('rVan').value.trim() || '-'], ['VIN', vinFull || 'not given by the vehicle'], ['Odometer (as typed by the owner)', $('rKm').value.trim() ? `${$('rKm').value.trim()} km` : '-'], ['Engine', profile.label], ['Engine control unit software', swText || '-']];
+    for (const [k, v] of info) row([k, v], [L, L + 62], 9.5);
+    if ($('rNote').value.trim()) { y += 1; para(`Owner's description: ${$('rNote').value.trim()}`, 9.5, 'bold'); }
+
+    head('1  Fault codes');
+    if (!lastRead) para('Fault codes were not read for this report.', 9.5);
+    else {
+      for (const [k, v] of lastRead.plain) row([k, v], [L, L + 62], 9.5);
+      y += 2;
+      if (!lastRead.codes.length) para('No fault codes stored.', 9.5, 'bold');
+      else {
+        row(['Code', 'Status', 'Control unit', 'Description'], [L, L + 24, L + 56, L + 82], 8.5, 'bold', [90, 90, 90]);
+        for (const c of lastRead.codes) {
+          row([c.key, c.status, c.unit, `${c.title}. ${c.meaning}`], [L, L + 24, L + 56, L + 82], 9.5, null, null, !!c.check);
+          if (c.check) { y -= 1.5; para(`Suggested first checks: ${c.check}${c.seen && c.seen.seen > 1 ? `  (First seen by this app ${new Date(c.seen.first).toLocaleDateString('en-GB')}, in ${c.seen.seen} reads.)` : ''}`, 8.5, 'normal', [90, 90, 90], L + 82); y += 2; doc.setDrawColor(225); doc.line(L, y - 3.4, R, y - 3.4); }
+        }
+        para('Code notation: standard OBD code, then the two-character failure type from the control unit (for example P242F-97). Status: active = failing now, stored = confirmed, pending = seen once, MIL = requests the engine light.', 8, 'normal', [110, 110, 110]);
+      }
+      if (lastRead.gone.length) para(`Seen in earlier reads but not now: ${lastRead.gone.map((g) => `${g.key} (last ${new Date(g.last).toLocaleDateString('en-GB')})`).join(', ')}.`, 9, 'normal');
+    }
+
+    head('2  Measured values');
+    const all = [...profile.values, ...STD.filter((d) => now[d.key] != null && !(DOUBLE[d.key] && now[DOUBLE[d.key]] != null))].filter((d) => now[d.key] != null);
+    const cols = [L, L + 66, L + 92, L + 112, L + 132];
+    row(['Value', 'At report time', 'Min', 'Max', 'Normal range (same unit)'], cols, 8.5, 'bold', [90, 90, 90]);
+    let starred = false;
+    for (const d of all) {
+      const st = stats[d.key], bad = warn[d.key] && warn[d.key].on;
+      if (d.test) starred = true;
+      row([`${d.pro || d.name}${d.test ? ' *' : ''}`, `${fmt(now[d.key], d.d)} ${d.unit}${bad ? '  OUT OF RANGE' : ''}`, st ? fmt(st.min, d.d) : '-', st ? fmt(st.max, d.d) : '-', d.normal || '-'], cols, 9.5, bad ? 'bold' : 'normal', bad ? [190, 30, 30] : null);
+    }
+    const state = `Engine at report time: ${Math.round(now.rpm || 0)} rpm, ${Math.round(now.speed || 0)} km/h. Min and max cover ${Math.round(trip.ms / 60000)} min of engine running and ${trip.km.toFixed(1)} km since the app connected.`;
+    para(state, 8.5, 'normal', [90, 90, 90]);
+    if (starred) para('* Read from the engine control unit by its internal value number; identification and scaling are not yet verified against a workshop tester. Treat as indicative.', 8, 'normal', [110, 110, 110]);
+
+    head('3  Health check');
+    if (!lastHealth) para('The health check was not run for this report.', 9.5);
+    else {
+      para(`Run at ${lastHealth.time.toTimeString().slice(0, 5)}, engine ${lastHealth.warm ? 'warm' : 'not yet warm'}, ${lastHealth.idle ? 'idling at standstill' : 'not at idle'}.`, 9, 'normal', [90, 90, 90]);
+      const LBL = { ok: 'OK', off: 'CHECK', later: 'not checked' };
+      for (const [st, n, t] of lastHealth.rows) row([LBL[st], n, t], [L, L + 24, L + 70], 9.5, st === 'off' ? 'bold' : 'normal', st === 'off' ? [190, 30, 30] : null);
+    }
+
+    head('4  Warnings and regenerations while connected');
+    const today = when.toISOString().slice(0, 10);
+    const ws = record.warnings.filter((w) => w.time.slice(0, 10) === today), rs = record.regens.filter((r) => r.start.slice(0, 10) === today);
+    if (!ws.length) para('No value left its normal range.', 9.5);
+    for (const w of ws) row([new Date(w.time).toTimeString().slice(0, 5), `${w.value}: ${w.reading} ${w.unit}`, w.message], [L, L + 16, L + 76], 9.5);
+    para(rs.length ? `DPF regenerations recognised today: ${rs.map((r) => `${new Date(r.start).toTimeString().slice(0, 5)}${r.end ? `-${new Date(r.end).toTimeString().slice(0, 5)}` : ' (not finished)'}`).join(', ')}. Recognised from exhaust temperature; not yet verified.` : 'No DPF regeneration recognised today.', 9.5);
+
+    const pages = doc.getNumberOfPages();
+    for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(130); doc.text(clean(`Vito / V-Class diagnostics app. Read-only OBD readout, not a workshop diagnosis. Page ${i} of ${pages}`), L, 291); }
+    return doc;
+  }
+  $('mech').onclick = async () => {
+    const btn = $('mech'); btn.disabled = true; btn.textContent = 'Preparing the report…';
+    try {
+      if (!lastRead) await $('readFaults').onclick();
+      if (!lastHealth) $('runHealth').onclick();
+      await loadPdf();
+      const blob = buildReport().output('blob');
+      const file = new File([blob], `van-report-${new Date().toISOString().slice(0, 10)}.pdf`, { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Van diagnostic report' });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); }
+      btn.textContent = 'Send report to mechanic (PDF)';
+    } catch (e) { btn.textContent = e && e.name === 'AbortError' ? 'Send report to mechanic (PDF)' : `${(e && e.message) || e}`; }
+    btn.disabled = false;
   };
   $('share').onclick = async () => {
     const head = ['time', ...[...STD, ...profile.values].map((d) => d.key), 'regen'].join(',');
@@ -688,6 +801,11 @@
       if (f31) facts.push(`<div class="fact"><small>Since codes were cleared</small><b>${u16(f31).toLocaleString('en')} km</b></div>`);
       if (f30) facts.push(`<div class="fact"><small>Warm-ups since cleared</small><b>${f30[0]}</b></div>`);
       $('facts').innerHTML = facts.join(''); $('factsCard').hidden = !facts.length;
+      const plain = [];
+      if (f01) plain.push(['Engine light (MIL)', f01[0] & 128 ? 'ON' : 'off'], ['Emission-related codes stored', `${f01[0] & 127}`]);
+      if (f21) plain.push(['Distance driven with MIL on', `${u16(f21)} km`]);
+      if (f31) plain.push(['Distance since codes cleared', `${u16(f31)} km`]);
+      if (f30) plain.push(['Warm-ups since codes cleared', `${f30[0]}`]);
 
       const got = {}; // full code -> { code, sub, unit, st, standard: {stored, pending} }
       const std = {};
@@ -723,6 +841,7 @@
       const gone = Object.keys(hist).filter((k) => !got[k]).sort((x, y) => hist[y].last.localeCompare(hist[x].last));
       $('goneList').innerHTML = gone.length ? '<h2 style="margin-top:14px">No longer present</h2>' + gone.map((k) => { const t = explain(k.split('-')[0]); return `<div class="fault"><span class="code">${esc(k)}</span><span class="tag">gone</span><p>${t ? esc(t[0]) + '. ' : ''}<span style="color:var(--dim)">Last seen ${day(hist[k].last)}.</span></p></div>`; }).join('') : '';
       lastFaults = list.filter((k) => got[k].st & 9).length;
+      lastRead = { time: new Date(), plain, codes: list.map((key) => { const g = got[key], t = explain(g.code); return { key, unit: UNITS[g.unit] || g.unit, status: [g.st & 1 ? 'active' : '', g.st & 8 ? 'stored' : '', g.st & 4 ? 'pending' : '', g.st & 128 ? 'MIL' : ''].filter(Boolean).join(', ') || 'earlier', title: t ? t[0] : 'No description available', meaning: t ? t[1] : '', check: t ? t[2] : '', seen: hist[key] }; }), gone: gone.map((k) => ({ key: k, last: hist[k].last })) };
       record.faults = list.join(' ');
     } catch (e) {
       $('faultList').innerHTML = `<p style="color:var(--red)">${esc(e.message || e)}</p>`;
