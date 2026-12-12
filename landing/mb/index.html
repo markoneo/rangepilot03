@@ -55,6 +55,17 @@
   #chart text{font:9px Inter,system-ui,sans-serif;fill:#6B7280}
   .legend{display:flex;gap:14px;font-size:12.5px;color:var(--dim);margin-top:6px;flex-wrap:wrap}
   .legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .chips button{width:auto;margin:0;padding:6px 11px;font-size:13px;font-weight:600;border-radius:999px;background:var(--card2);color:var(--dim);border:1px solid var(--border)}
+  .chips button.on{color:var(--text);border-color:var(--blue)}
+  .check{display:flex;gap:10px;align-items:baseline;border-top:1px solid var(--border);padding:8px 0;font-size:14px}
+  .check:first-child{border-top:0}
+  .check i{font-style:normal;font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 7px;min-width:52px;text-align:center;flex:none}
+  .check i.ok{color:var(--green);border:1px solid var(--green)}
+  .check i.off{color:#fff;background:var(--red);border:1px solid var(--red)}
+  .check i.later{color:var(--dim);border:1px solid var(--border)}
+  .check span{color:var(--dim)}
+  .fault .hist{font-size:12.5px;color:var(--mute);margin-top:3px}
   /* live data */
   table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
   th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);font-weight:600;text-align:right;padding-bottom:6px}
@@ -109,9 +120,10 @@
     <div id="warns" hidden></div>
     <div class="tiles" id="tiles"></div>
     <div class="card" id="chartCard" style="margin-top:12px" hidden>
-      <h2>Exhaust temperature, last 10 minutes</h2>
-      <svg id="chart" viewBox="0 0 320 130" role="img" aria-label="Exhaust temperature over the last ten minutes"></svg>
-      <div class="legend"><span><i style="background:var(--amber)"></i>Exhaust 1</span><span><i style="background:var(--blue)"></i>Exhaust 2</span><span><i style="background:var(--red)"></i>Regeneration level</span></div>
+      <h2 id="chartTitle">Last 10 minutes</h2>
+      <div class="chips" id="chips"></div>
+      <svg id="chart" viewBox="0 0 320 130" role="img" aria-label="Graph of the chosen value over the last ten minutes"></svg>
+      <div class="legend" id="legend"></div>
     </div>
     <div class="card" style="margin-top:12px">
       <h2>Drive record</h2>
@@ -122,6 +134,15 @@
   </section>
 
   <section id="pLive" hidden>
+    <div class="card">
+      <h2>This drive</h2>
+      <div class="facts" id="summary"></div>
+    </div>
+    <div class="card">
+      <h2>Health check</h2>
+      <div id="health"><p class="note" style="margin-top:0">Best with the engine warm and idling, van standing still. Checks every value against its normal range.</p></div>
+      <button id="runHealth">Run health check</button>
+    </div>
     <div class="card">
       <h2>Live data</h2>
       <table><thead><tr><th>Value</th><th>Now</th><th>Min</th><th>Max</th></tr></thead><tbody id="liveRows"></tbody></table>
@@ -138,6 +159,7 @@
     <div class="card">
       <h2>Fault codes</h2>
       <div id="faultList"><p class="note" style="margin-top:0">Press the button to read the fault codes.</p></div>
+      <div id="goneList"></div>
       <button id="readFaults">Read fault codes</button>
       <p class="note">Codes are only read here, never cleared.</p>
     </div>
@@ -358,6 +380,7 @@
     profile = Object.values(PROFILES).find((p) => p.match(sw));
     vanText = profile.label;
     record.van = `${vin.slice(0, 11)} ${sw.slice(0, 40)}`;
+    { let h = 7; for (const ch of vin) h = (h * 31 + ch.charCodeAt(0)) >>> 0; vanKey = `mb_faults_${h.toString(36)}`; } // which van, without keeping its VIN
     $('van').textContent = vanText;
     $('profileNote').textContent = profile.note;
     status(`Connected to ${name}.`, 'ok');
@@ -365,7 +388,7 @@
     try { lock = await navigator.wakeLock.request('screen'); } catch {}
     loop();
   }
-  let lock = null, units = ['7E0'];
+  let lock = null, units = ['7E0'], vanKey = 'mb_faults_x';
   document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && running) { try { lock = await navigator.wakeLock.request('screen'); } catch {} } });
 
   // ---- tabs --------------------------------------------------------------
@@ -395,24 +418,37 @@
   let running = false;
   const now = {};
   const record = { van: '', rows: [], regens: [], warnings: [] };
+  const trip = { ms: 0, km: 0, last: 0 };
+  let sessionRegens = 0, sessionWarns = 0;
   let regenOn = false, hotRounds = 0, coolRounds = 0, regenStart = 0, lastEnd = 0;
   function fmt(x, d) { return x == null ? '–' : x.toFixed(d == null ? 0 : d); }
   function note(key, v) { now[key] = v; const st = stats[key]; if (!st) stats[key] = { min: v, max: v }; else { if (v < st.min) st.min = v; if (v > st.max) st.max = v; } }
   const stats = {}, history = [], dead = {};
   const shown = () => [...profile.values, ...STD.filter((d) => now[d.key] != null && !(DOUBLE[d.key] && now[DOUBLE[d.key]] != null))];
+  const CHARTS = [
+    { id: 'exh', label: 'Exhaust', top: 700, ticks: [0, 200, 400, 600], mark: 600, markName: 'Regeneration level', lines: [['exh2', '#3B82F6', 'Exhaust 2'], ['exh1', '#F59E0B', 'Exhaust 1']], unit: '°C' },
+    { id: 'boost', label: 'Boost', top: 3.2, ticks: [0, 1, 2, 3], lines: [['boost', '#22C55E', 'Boost pressure']], unit: 'bar' },
+    { id: 'rail', label: 'Fuel pressure', top: 2000, ticks: [0, 500, 1000, 1500, 2000], lines: [['rail', '#F59E0B', 'Fuel pressure']], unit: 'bar' },
+    { id: 'dpfp', label: 'DPF pressure', top: 160, ticks: [0, 50, 100, 150], mark: 100, markName: 'Upper normal level', lines: [['dpfp', '#3B82F6', 'DPF pressure']], unit: 'mbar' },
+  ];
+  let chartNow = CHARTS[0];
+  $('chips').innerHTML = CHARTS.map((c) => `<button data-c="${c.id}"${c === chartNow ? ' class="on"' : ''}>${c.label}</button>`).join('');
+  for (const b of $('chips').children) b.onclick = () => { chartNow = CHARTS.find((c) => c.id === b.dataset.c); for (const o of $('chips').children) o.className = o === b ? 'on' : ''; chart(); };
   function chart() {
-    const W = 320, H = 130, L = 26, B = 14, top = 700, span = 10 * 60000, t1 = Date.now();
+    const C = chartNow, W = 320, H = 130, L = 30, B = 14, top = C.top, span = 10 * 60000, t1 = Date.now();
     const x = (t) => L + (W - L - 4) * (1 - (t1 - t) / span), y = (v) => (H - B) * (1 - Math.max(0, Math.min(top, v)) / top) + 2;
     let g = '';
-    for (const v of [0, 200, 400, 600]) g += `<line x1="${L}" x2="${W - 4}" y1="${y(v)}" y2="${y(v)}" stroke="#1F2937" stroke-width="1"/><text x="${L - 4}" y="${y(v) + 3}" text-anchor="end">${v}</text>`;
+    for (const v of C.ticks) g += `<line x1="${L}" x2="${W - 4}" y1="${y(v)}" y2="${y(v)}" stroke="#1F2937" stroke-width="1"/><text x="${L - 4}" y="${y(v) + 3}" text-anchor="end">${v}</text>`;
     for (const m of [10, 5, 0]) g += `<text x="${x(t1 - m * 60000)}" y="${H - 2}" text-anchor="${m === 10 ? 'start' : m ? 'middle' : 'end'}">${m ? `${m} min ago` : 'now'}</text>`;
-    g += `<line x1="${L}" x2="${W - 4}" y1="${y(600)}" y2="${y(600)}" stroke="#EF4444" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/>`;
+    if (C.mark != null) g += `<line x1="${L}" x2="${W - 4}" y1="${y(C.mark)}" y2="${y(C.mark)}" stroke="#EF4444" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/>`;
     const pts = history.filter((h) => t1 - h.t <= span);
-    for (const [k, c] of [['exh2', '#3B82F6'], ['exh1', '#F59E0B']]) {
+    for (const [k, c] of C.lines) {
       const line = pts.filter((h) => h[k] != null).map((h) => `${x(h.t).toFixed(1)},${y(h[k]).toFixed(1)}`).join(' ');
       if (line) g += `<polyline points="${line}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
     }
     $('chart').innerHTML = g;
+    $('chartTitle').textContent = `${C.label}, last 10 minutes (${C.unit})`;
+    $('legend').innerHTML = [...C.lines].reverse().map(([, c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('') + (C.mark != null ? `<span><i style="background:var(--red)"></i>${C.markName}</span>` : '');
   }
   function draw() {
     const tiles = [];
@@ -424,6 +460,18 @@
     $('chartCard').hidden = !hasChart;
     if (hasChart && !$('pDrive').hidden) chart();
     if (!$('pLive').hidden) $('liveRows').innerHTML = shown().map((d) => { const st = stats[d.key]; return `<tr><td>${esc(d.name)}${d.test ? ' <small>test</small>' : ''}${d.normal ? `<span class="norm">normal ${esc(d.normal)}</span>` : ''}</td><td class="now${bad(d) ? ' bad' : ''}">${fmt(now[d.key], d.d)} <small>${d.unit}</small></td><td>${st ? fmt(st.min, d.d) : '–'}</td><td>${st ? fmt(st.max, d.d) : '–'}</td></tr>`; }).join('');
+    if (!$('pLive').hidden) {
+      const mx = (k, d) => (stats[k] ? fmt(stats[k].max, d) : '–'), mn = (k, d) => (stats[k] ? fmt(stats[k].min, d) : '–');
+      const f = [['Engine running', `${Math.round(trip.ms / 60000)} min`], ['Distance', `${trip.km.toFixed(1)} km`]];
+      if (stats.exh1 || stats.exh2) f.push(['Top exhaust temperature', `${Math.max(stats.exh1 ? stats.exh1.max : 0, stats.exh2 ? stats.exh2.max : 0).toFixed(0)} °C`]);
+      if (stats.boost) f.push(['Top boost', `${mx('boost', 2)} bar`]);
+      if (stats.rail) f.push(['Fuel pressure', `${mn('rail')}–${mx('rail')} bar`]);
+      if (stats.cool || stats.coolS) f.push(['Top coolant', `${mx(stats.cool ? 'cool' : 'coolS')} °C`]);
+      if (stats.oil || stats.oilS) f.push(['Top oil', `${mx(stats.oil ? 'oil' : 'oilS')} °C`]);
+      if (stats.dpfp) f.push(['Top DPF pressure', `${mx('dpfp')} mbar`]);
+      f.push(['Regenerations', `${sessionRegens}`], ['Warnings', `${sessionWarns}`]);
+      $('summary').innerHTML = f.map(([k, v]) => `<div class="fact"><small>${k}</small><b>${v}</b></div>`).join('');
+    }
     const el = $('regen'), state = profile.regen(now);
     if (regenOn) { el.className = 'on'; el.innerHTML = `<b>Regeneration running</b><span>Keep the engine on and keep driving. ${Math.max(1, Math.round((Date.now() - regenStart) / 60000))} min so far.</span>`; }
     else if (lastEnd && Date.now() - lastEnd < 10 * 60000) { el.className = 'done'; el.innerHTML = '<b>Regeneration finished</b><span>Safe to switch off.</span>'; }
@@ -443,7 +491,7 @@
       const msg = d.check(now[d.key], c);
       if (msg) { w.bad++; w.ok = 0; w.msg = msg; } else { w.ok++; w.bad = 0; }
       // three readings in a row outside the range raise the warning; five back inside clear it
-      if (!w.on && w.bad >= 3) { w.on = true; beep(2); record.warnings.push({ time: new Date().toISOString(), value: d.name, reading: +now[d.key].toFixed(d.d == null ? 0 : d.d), unit: d.unit, message: msg }); }
+      if (!w.on && w.bad >= 3) { w.on = true; sessionWarns++; beep(2); record.warnings.push({ time: new Date().toISOString(), value: d.name, reading: +now[d.key].toFixed(d.d == null ? 0 : d.d), unit: d.unit, message: msg }); }
       else if (w.on && w.ok >= 5) w.on = false;
     }
     const on = profile.values.filter((d) => warn[d.key] && warn[d.key].on);
@@ -455,7 +503,7 @@
     if (state === null) return;
     if (state) { hotRounds++; coolRounds = 0; } else { coolRounds++; hotRounds = 0; }
     // two hot readings in a row start the alert; it ends after the exhaust has stayed cooler for a while
-    if (!regenOn && hotRounds >= 2) { regenOn = true; regenStart = Date.now(); record.regens.push({ start: new Date().toISOString() }); beep(3); }
+    if (!regenOn && hotRounds >= 2) { regenOn = true; sessionRegens++; regenStart = Date.now(); record.regens.push({ start: new Date().toISOString() }); beep(3); }
     else if (regenOn && coolRounds >= 20) { regenOn = false; lastEnd = Date.now(); record.regens[record.regens.length - 1].end = new Date().toISOString(); beep(1); }
   }
   function keep() {
@@ -484,7 +532,8 @@
           if (a.startsWith(`62${d.id}`)) note(d.key, d.f(bytesOf(a.slice(6))));
           await sleep(25);
         }
-        history.push({ t: Date.now(), exh1: now.exh1, exh2: now.exh2 }); if (history.length > 900) history.splice(0, 200);
+        history.push({ t: Date.now(), exh1: now.exh1, exh2: now.exh2, boost: now.boost, rail: now.rail, dpfp: now.dpfp }); if (history.length > 900) history.splice(0, 200);
+        { const t = Date.now(); if (trip.last && (now.rpm || 0) > 400) { const dt = Math.min(t - trip.last, 10000); trip.ms += dt; trip.km += (now.speed || 0) * dt / 3600000; } trip.last = t; }
         judge(); watch(); draw();
         if (round % 5 === 0) keep(); // about every ten seconds
         round++;
@@ -494,8 +543,34 @@
     }
     running = false;
   }
-  $('resetStats').onclick = () => { for (const k of Object.keys(stats)) delete stats[k]; draw(); };
+  $('resetStats').onclick = () => { for (const k of Object.keys(stats)) delete stats[k]; trip.ms = 0; trip.km = 0; sessionRegens = 0; sessionWarns = 0; draw(); };
   for (const b of $('tabs').children) b.addEventListener('click', () => { if (running) draw(); });
+  /** One look at everything the app knows, against what is normal for a warm engine at idle. */
+  let lastFaults = null;
+  $('runHealth').onclick = () => {
+    const rpm = now.rpm || 0, speed = now.speed || 0, cool = now.cool != null ? now.cool : now.coolS, oil = now.oil != null ? now.oil : now.oilS;
+    const warm = cool != null && cool >= 75, idle = rpm > 500 && rpm < 1000 && speed === 0, runs = rpm > 400;
+    const rows = []; // [state, name, text]  state: ok | off | later
+    const add = (state, name2, text) => rows.push([state, name2, text]);
+    const val = (v, d, u) => `${fmt(v, d)} ${u}`;
+    if (!runs) add('later', 'Engine', 'Not running. Start the engine and run the check again.');
+    if (cool != null) add(!warm ? 'later' : cool <= 105 ? 'ok' : 'off', 'Coolant', !warm ? `${val(cool, 0, '°C')}, not warm yet. Check again when warm.` : `${val(cool, 0, '°C')}, normal 80–105.`);
+    if (oil != null) add(!warm ? 'later' : oil >= 70 && oil <= 125 ? 'ok' : 'off', 'Oil', `${val(oil, 0, '°C')}${warm ? ', normal 80–120 when fully warm.' : ', not warm yet.'}`);
+    if (now.rail != null) add(!idle || !warm ? 'later' : now.rail >= 230 && now.rail <= 420 ? 'ok' : 'off', 'Fuel pressure at idle', idle && warm ? `${val(now.rail, 0, 'bar')}, normal 250–400.` : 'Only checked at warm idle.');
+    if (now.boost != null) { const base = now.baro != null ? now.baro / 1000 : 1; add(!idle ? 'later' : Math.abs(now.boost - base) <= 0.15 ? 'ok' : 'off', 'Boost at idle', idle ? `${val(now.boost, 2, 'bar')}, should match outside pressure (${base.toFixed(2)}).` : 'Only checked at idle.'); }
+    if (now.dpfp != null) add(!idle || !warm ? 'later' : now.dpfp <= 15 ? 'ok' : 'off', 'DPF pressure at idle', idle && warm ? `${val(now.dpfp, 0, 'mbar')}, normal under 15. ${now.dpfp > 25 ? 'Filter restricted, or sensor or hoses faulty.' : now.dpfp > 15 ? 'Raised.' : ''}` : 'Only checked at warm idle.');
+    if (now.exh1 != null || now.exh2 != null) { const hot = Math.max(now.exh1 || 0, now.exh2 || 0); add(hot <= 700 ? 'ok' : 'off', 'Exhaust temperature', `${val(hot, 0, '°C')}${regenOn ? ', regeneration running.' : '.'}`); }
+    if (now.batt != null) add(!runs ? 'later' : now.batt >= 13.2 && now.batt <= 15 ? 'ok' : 'off', 'Charging', runs ? `${val(now.batt, 1, 'V')}, normal 13.2–15.0 with the engine running.` : 'Only checked with the engine running.');
+    const active = profile.values.filter((d) => warn[d.key] && warn[d.key].on);
+    add(active.length ? 'off' : 'ok', 'Warnings', active.length ? active.map((d) => d.name).join(', ') : 'None active.');
+    add(lastFaults == null ? 'later' : lastFaults ? 'off' : 'ok', 'Fault codes', lastFaults == null ? 'Not read yet. Read them on the Faults tab.' : lastFaults ? `${lastFaults} stored or active.` : 'None stored.');
+    if (!profile.values.length) add('later', 'Engine values', 'This engine is not in the app yet, so only a few values can be checked.');
+    const off = rows.filter((r) => r[0] === 'off').length, later = rows.filter((r) => r[0] === 'later').length;
+    const head = off ? `<p style="color:var(--red);font-weight:700;margin-bottom:6px">${off} to look at</p>` : later ? `<p style="font-weight:700;margin-bottom:6px">Nothing wrong found, ${later} not checked yet</p>` : '<p style="color:var(--green);font-weight:700;margin-bottom:6px">All checked values are normal</p>';
+    const LABEL = { ok: 'OK', off: 'Check', later: 'Later' };
+    $('health').innerHTML = head + rows.map(([st, n, t]) => `<div class="check"><i class="${st}">${LABEL[st]}</i><div><b>${esc(n)}</b> <span>${esc(t)}</span></div></div>`).join('');
+    $('runHealth').textContent = 'Run health check again';
+  };
   $('share').onclick = async () => {
     const head = ['time', ...[...STD, ...profile.values].map((d) => d.key), 'regen'].join(',');
     const text = [`Vito / V-Class drive record`, new Date().toISOString(), `Van: ${record.van}`, `Regenerations seen: ${JSON.stringify(record.regens)}`, `Warnings: ${JSON.stringify(record.warnings)}`, '', head, ...record.rows].join('\n');
@@ -541,7 +616,51 @@
     P2031: ['Exhaust temperature sensor 2 circuit', 'Electrical fault at an exhaust temperature sensor. Regeneration can be blocked while this is present.', 'Sensor plug and wiring, then the sensor.'],
     P0562: ['System voltage low', 'The engine unit saw low battery voltage.', 'Battery condition and charging.'],
   };
+  const SENSOR = (n) => [`${n} sensor fault`, 'The signal from this sensor is missing or not plausible.', 'Sensor plug and wiring, then the sensor.'];
+  const CIRCUIT = (n) => [`${n} circuit fault`, 'Electrical fault in this control circuit.', 'Plug and wiring, then the part itself.'];
+  Object.assign(FAULTS, {
+    P0016: ['Crankshaft and camshaft out of step', 'The two position signals do not line up. Often a stretched timing chain.', 'Timing chain and tensioner. Do not keep driving with a rattling chain.'],
+    P0069: ['Boost and outside pressure sensors disagree', 'With the engine off both should read the same.', 'Boost pressure sensor, outside pressure sensor.'],
+    P0100: SENSOR('Air mass'), P0216: ['Injection timing control fault', 'Injection timing is not where the engine unit commands it.', 'Fuel supply, injectors.'],
+    P0219: ['Engine over-revved', 'Engine speed went above the limit.', 'Usually a missed gear. If it happens on its own, stop: the engine may be burning its own oil.'],
+    P0300: ['Misfires on several cylinders', 'Combustion is uneven on more than one cylinder.', 'Fuel quality and supply, injectors, compression.'],
+    P0380: CIRCUIT('Glow plug'), P0403: CIRCUIT('EGR valve'), P0405: SENSOR('EGR position'), P0406: SENSOR('EGR position'),
+    P0420: ['Catalyst efficiency too low', 'The oxidation catalyst is not cleaning the exhaust as it should.', 'Exhaust leaks and sensors first, then the catalyst.'],
+    P046C: SENSOR('EGR position'), P0480: CIRCUIT('Cooling fan'), P0504: ['Brake switch signals disagree', 'The two brake pedal switch signals do not match.', 'Brake light switch.'],
+    P0560: ['System voltage fault', 'Battery voltage seen by the engine unit is not plausible.', 'Battery, charging, earth connections.'], P0563: ['System voltage too high', 'The engine unit saw voltage above the limit.', 'Alternator regulator.'],
+    P0627: CIRCUIT('Fuel pump'), P0683: ['Glow control unit not communicating', 'The engine unit cannot talk to the glow plug control unit.', 'Glow control unit, its plug and fuse.'],
+    P0700: ['Gearbox reports a fault', 'The gearbox unit has asked for the engine light. The real code is in the gearbox unit.', 'Read the gearbox unit.'],
+    P2015: SENSOR('Intake flap position'), P203F: ['AdBlue level too low', 'The AdBlue tank is nearly empty.', 'Fill AdBlue. If the tank is full, the level sensor.'],
+    P204F: ['AdBlue system not performing', 'The AdBlue system is not reducing NOx as expected.', 'AdBlue quality, injector, pump, NOx sensors.'],
+    P207F: ['AdBlue quality poor', 'The fluid does not behave like proper AdBlue.', 'Drain and refill with fresh AdBlue; quality sensor.'],
+    P20E9: ['AdBlue pressure too high', 'Pressure in the AdBlue line is above the limit.', 'Blocked AdBlue injector or line.'],
+    P20F4: ['AdBlue consumption too low', 'Less AdBlue is being used than expected.', 'Blocked AdBlue injector, crystals in the line.'], P20F5: ['AdBlue consumption too high', 'More AdBlue is being used than expected.', 'Leaking AdBlue injector or line.'],
+    P2138: ['Accelerator pedal signals disagree', 'The two pedal sensor signals do not match. The van may limit power.', 'Pedal unit, its plug and wiring.'],
+    P2262: ['No boost pressure from the turbo', 'The turbo is not building pressure at all.', 'Turbo actuator, split boost hose, turbo itself.'], P2263: ['Turbo boost not performing', 'Boost does not follow what the engine asks for.', 'Boost leaks, turbo actuator and vanes, exhaust pressure sensor.'],
+    P2264: SENSOR('Water in fuel'), P2269: ['Water in the fuel', 'The fuel filter has detected water.', 'Drain the fuel filter. Check the fuel source.'],
+    P2279: ['Air leak in the intake', 'More air reaches the engine than the air mass sensor measured.', 'Intake hoses and seals after the air mass sensor.'], P2280: ['Air flow restricted or leaking before the engine', 'Air flow between the air filter and the air mass sensor is not right.', 'Air filter, intake hose.'],
+    P2413: ['EGR system not performing', 'Recirculated exhaust flow does not match the command.', 'EGR valve and cooler for soot.'], P2428: ['Exhaust temperature too high', 'An exhaust temperature sensor read above the limit.', 'Leaking injector, a regeneration out of control, the sensor.'],
+    P244C: ['Exhaust too cool to regenerate', 'The exhaust did not get hot enough for a regeneration.', 'Exhaust temperature sensors, thermostat stuck open, short trips.'], P244D: ['Exhaust too hot during regeneration', 'Temperature in the DPF went above the limit during a regeneration.', 'Overloaded filter, leaking injector.'],
+    P2456: SENSOR('DPF pressure'), P2A00: SENSOR('Oxygen'),
+    P2BA9: ['NOx too high: AdBlue quality', 'NOx is above the limit and the cause is put down to AdBlue quality.', 'Fresh AdBlue, AdBlue injector, NOx sensors.'],
+    P2BAD: ['NOx too high: cause unknown', 'NOx is above the limit and the engine unit cannot name the cause.', 'NOx sensors, AdBlue system, EGR.'], P2BAE: ['NOx too high: monitoring system', 'NOx is above the limit and the NOx monitoring itself is suspected.', 'NOx sensors.'],
+    U0001: ['Data bus fault', 'The control units cannot talk properly on the main data bus.', 'Battery voltage, wiring, a failing control unit.'],
+    U0100: ['No contact with the engine unit', 'Another unit lost contact with the engine unit.', 'Battery voltage, fuses, wiring.'], U0101: ['No contact with the gearbox unit', 'The gearbox unit is not answering.', 'Battery voltage, fuses, wiring.'],
+    U0121: ['No contact with the ABS unit', 'The ABS unit is not answering.', 'Battery voltage, fuses, wiring.'], U010E: ['No contact with the AdBlue unit', 'The AdBlue control unit is not answering.', 'Fuse and plug of the AdBlue unit.'],
+    U029D: ['No contact with NOx sensor 1', 'The first NOx sensor is not answering.', 'Sensor plug and wiring; the NOx sensor is a common failure.'], U029E: ['No contact with NOx sensor 2', 'The second NOx sensor is not answering.', 'Sensor plug and wiring; the NOx sensor is a common failure.'],
+  });
   const GROUPS = [
+    [/^P010[5-8]$/, SENSOR('Intake pressure')], [/^P011[0-4]$/, SENSOR('Intake air temperature')], [/^P012[0-3]$/, SENSOR('Accelerator pedal')], [/^P018[0-3]$/, SENSOR('Fuel temperature')],
+    [/^P023[5-8]$/, SENSOR('Boost pressure')], [/^P024[3-6]$/, CIRCUIT('Turbo control')], [/^P004[5-9]$/, CIRCUIT('Turbo control')], [/^P025[1-4]$/, ['Fuel metering fault', 'The high-pressure pump metering is not following the command.', 'Fuel supply and filter, metering valve.']],
+    [/^P02(63|66|69|72)$/, ['One cylinder is weaker than the others', 'That cylinder contributes less than it should (63 is cylinder 1, 66 is 2, 69 is 3, 72 is 4).', 'That injector, then compression.']],
+    [/^P030[1-4]$/, ['Misfire on one cylinder', 'Combustion is uneven on that cylinder (the last digit is the cylinder).', 'That injector, glow plug, compression.']],
+    [/^P033[5-9]$/, SENSOR('Crankshaft position')], [/^P034[0-4]$/, SENSOR('Camshaft position')], [/^P047[0-3]$/, SENSOR('Exhaust pressure')], [/^P050[0-3]$/, SENSOR('Speed')], [/^P052[0-3]$/, SENSOR('Oil pressure')],
+    [/^P060[0-6]$/, ['Engine unit internal fault', 'The engine control unit reports a fault in itself.', 'Battery voltage and earth first. If it stays, the control unit.']],
+    [/^P06(41|51)$/, ['Sensor supply voltage fault', 'The 5-volt supply the engine unit gives its sensors is not right. Several sensors can read wrong at once.', 'A shorted sensor or its wiring.']],
+    [/^P200[8-9]$|^P2010$/, CIRCUIT('Intake flap')], [/^P202[A-D]$/, CIRCUIT('AdBlue tank heater')], [/^P203[A-E]$/, SENSOR('AdBlue level')], [/^P204[7-9]$/, CIRCUIT('AdBlue injector')], [/^P204[A-D]$/, SENSOR('AdBlue pressure')],
+    [/^P205[A-D]$/, SENSOR('AdBlue temperature')], [/^P208[A-D]$/, CIRCUIT('AdBlue pump')], [/^P20B9$|^P20BD$/, CIRCUIT('AdBlue heater')], [/^P210[0-3]$/, CIRCUIT('Throttle flap motor')],
+    [/^P212[2-8]$/, SENSOR('Accelerator pedal')], [/^P214[6-9]$/, CIRCUIT('Injector supply')], [/^P222[6-9]$/, SENSOR('Outside air pressure')], [/^P242[A-D]$/, SENSOR('Exhaust temperature 3')], [/^P246[E-F]$|^P247[0-1]$/, SENSOR('Exhaust temperature 4')],
+    [/^P245[A-D]$/, CIRCUIT('EGR cooler bypass')], [/^P256[2-5]$/, SENSOR('Turbo position')],
     [/^P020[1-4]$/, ['Injector circuit', 'Electrical fault at one injector (the last digit is the cylinder).', 'Injector plug and wiring, then the injector.']],
     [/^P067[0-4]$/, ['Glow plug fault', 'A glow plug or its control has a fault. Cold starts get harder, and regeneration can be affected.', 'Glow plugs and the glow control unit.']],
     [/^P011[5-9]$/, ['Coolant temperature sensor', 'The coolant temperature signal is faulty or not plausible.', 'Sensor plug and wiring, thermostat stuck open.']],
@@ -588,12 +707,22 @@
       const rank = (g) => (g.st & 1 ? 4 : 0) + (g.st & 8 ? 2 : 0) + (g.st & 4 ? 1 : 0);
       const list = Object.keys(got).sort((x, y) => rank(got[y]) - rank(got[x]) || x.localeCompare(y));
       const UNITS = { '7E0': 'engine', '7E1': 'gearbox', '7E4': 'emissions unit' };
+      let hist = {};
+      try { hist = JSON.parse(localStorage.getItem(vanKey) || '{}'); } catch {}
+      const today = new Date().toISOString();
+      const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      for (const k of list) { const h = hist[k] = hist[k] || { first: today, seen: 0 }; h.last = today; h.seen++; }
+      try { localStorage.setItem(vanKey, JSON.stringify(hist)); } catch {}
       $('faultList').innerHTML = list.length ? list.map((key) => {
         const g = got[key], t = explain(g.code);
         const tags = (g.st & 1 ? '<span class="tag now">active now</span>' : '') + (g.st & 8 ? '<span class="tag stored">stored</span>' : '') + (g.st & 4 ? '<span class="tag">pending</span>' : '') + (g.st & 128 ? '<span class="tag stored">engine light</span>' : '') + (!(g.st & 13) ? '<span class="tag">earlier</span>' : '');
         return `<div class="fault"><span class="code">${esc(key)}</span>${tags}<span class="unit">${UNITS[g.unit] || g.unit}</span>` +
-          (t ? `<p><b>${esc(t[0])}.</b> ${esc(t[1])}</p><p class="do">Check first: ${esc(t[2])}</p>` : '<p>No description in the app yet for this code. Send it to us and we add it.</p>') + '</div>';
+          (t ? `<p><b>${esc(t[0])}.</b> ${esc(t[1])}</p><p class="do">Check first: ${esc(t[2])}</p>` : '<p>No description in the app yet for this code. Send it to us and we add it.</p>') +
+          `<p class="hist">${hist[key].seen > 1 ? `First seen ${day(hist[key].first)}, in ${hist[key].seen} reads on this phone.` : 'First time seen on this phone.'}</p></div>`;
       }).join('') : '<p style="color:var(--green);font-weight:600">No fault codes stored.</p>';
+      const gone = Object.keys(hist).filter((k) => !got[k]).sort((x, y) => hist[y].last.localeCompare(hist[x].last));
+      $('goneList').innerHTML = gone.length ? '<h2 style="margin-top:14px">No longer present</h2>' + gone.map((k) => { const t = explain(k.split('-')[0]); return `<div class="fault"><span class="code">${esc(k)}</span><span class="tag">gone</span><p>${t ? esc(t[0]) + '. ' : ''}<span style="color:var(--dim)">Last seen ${day(hist[k].last)}.</span></p></div>`; }).join('') : '';
+      lastFaults = list.filter((k) => got[k].st & 9).length;
       record.faults = list.join(' ');
     } catch (e) {
       $('faultList').innerHTML = `<p style="color:var(--red)">${esc(e.message || e)}</p>`;
