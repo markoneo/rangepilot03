@@ -14,6 +14,8 @@
   header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:12px}
   h1{font-size:19px;white-space:nowrap}
   #van{font-size:12.5px;color:var(--dim);text-align:right}
+  .hr{display:flex;gap:8px;align-items:center}
+  #lang{width:auto;margin:0;padding:5px 9px;font-size:12px;font-weight:700;border-radius:8px;background:var(--card2);color:var(--text);border:1px solid var(--border)}
   .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:12px}
   .card h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:10px}
   button{width:100%;border:0;border-radius:12px;font:inherit;font-weight:700;font-size:16px;padding:14px;margin-top:10px;cursor:pointer;color:#06210f;background:var(--green)}
@@ -102,7 +104,7 @@
 </head>
 <body>
 <main>
-  <header><h1>Vito / V-Class</h1><div id="van">Not connected</div></header>
+  <header><h1>Vito / V-Class</h1><div class="hr"><div id="van">Not connected</div><button id="lang" aria-label="Language / Jezik">SL</button></div></header>
 
   <div class="card warn" id="nobt" hidden>This app needs Chrome on an Android phone (or Chrome on a computer). It does not work on iPhone or in other browsers.</div>
 
@@ -199,6 +201,135 @@
   const hx = (n, w) => n.toString(16).toUpperCase().padStart(w, '0');
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  // ---- Slovenian ---------------------------------------------------------
+  // The app is written in English; in Slovenian every piece of text shown is looked up here on its way to the screen.
+  const SL = {
+    'Not connected': 'Ni povezano', 'Not connected.': 'Ni povezano.', 'Adapter': 'Vmesnik',
+    'This app needs Chrome on an Android phone (or Chrome on a computer). It does not work on iPhone or in other browsers.': 'Aplikacija potrebuje Chrome na telefonu Android (ali Chrome na računalniku). Na iPhonu in v drugih brskalnikih ne deluje.',
+    'Connect OBD adapter': 'Poveži vmesnik OBD', 'Connect a Bluetooth 3.0 adapter': 'Poveži vmesnik Bluetooth 3.0', 'See a demo (no van needed)': 'Poglej demo (brez vozila)',
+    'Ignition on or engine running. Vgate adapters show as "IOS-Vlink" in the first list. This app only reads from the van. It changes and clears nothing.': 'Vžig vključen ali motor prižgan. Vmesniki Vgate so na prvem seznamu prikazani kot "IOS-Vlink". Aplikacija iz vozila samo bere. Ničesar ne spreminja in ne briše.',
+    'Starting…': 'Začenjam…', 'Last 10 minutes': 'Zadnjih 10 minut', 'Drive record': 'Zapis vožnje', 'Nothing recorded yet.': 'Nič še ni zapisano.', 'Send drive record': 'Pošlji zapis vožnje',
+    'This drive': 'Ta vožnja', 'Health check': 'Pregled stanja', 'Run health check': 'Zaženi pregled stanja', 'Run health check again': 'Ponovno zaženi pregled',
+    'Best with the engine warm and idling, van standing still. Checks every value against its normal range.': 'Najbolje pri ogretem motorju v prostem teku in stoječem vozilu. Vsako vrednost primerja z običajnim območjem.',
+    'Live data': 'Podatki v živo', 'Value': 'Vrednost', 'Now': 'Zdaj', 'Max': 'Maks', 'Start min / max again': 'Ponastavi min / maks',
+    'Minimum and maximum since connecting. The normal range is under each name; a value outside it for a few readings raises a warning. Values marked test are not confirmed yet.': 'Najnižja in najvišja vrednost od povezave. Običajno območje je pod vsakim imenom; vrednost, ki je nekaj odčitkov zunaj njega, sproži opozorilo. Vrednosti z oznako test še niso potrjene.',
+    'Engine unit': 'Krmilnik motorja', 'Fault codes': 'Kode napak', 'Press the button to read the fault codes.': 'Pritisnite gumb za branje kod napak.',
+    'Read fault codes': 'Preberi kode napak', 'Read fault codes again': 'Ponovno preberi kode napak', 'Reading…': 'Berem…', 'Codes are only read here, never cleared.': 'Kode se tukaj samo berejo, nikoli ne brišejo.',
+    'Report for the mechanic': 'Poročilo za mehanika', 'Van and plate': 'Vozilo in registrska', 'Kilometres on the dashboard': 'Kilometri na števcu', 'What is wrong, in your words (optional)': 'Kaj je narobe, po vaših besedah (neobvezno)',
+    'Send report to mechanic (PDF)': 'Pošlji poročilo mehaniku (PDF)', 'Preparing the report…': 'Pripravljam poročilo…',
+    "One PDF with the fault codes, the measured values against their normal ranges, the health check and the warnings. It includes the van's VIN.": 'En PDF s kodami napak, izmerjenimi vrednostmi in običajnimi območji, pregledom stanja in opozorili. Vsebuje številko VIN vozila.',
+    'e.g. Vito, KP AB-123': 'npr. Vito, KP AB-123', 'e.g. 344429': 'npr. 344429', 'e.g. less power uphill, engine light came on Friday': 'npr. manj moči v klanec, lučka motorja se je prižgala v petek',
+    'Drive': 'Vožnja', 'Faults': 'Napake',
+    // connecting
+    'Choose your adapter in the list…': 'Izberite vmesnik na seznamu…', 'Connecting…': 'Povezujem…', 'No adapter chosen.': 'Vmesnik ni izbran.',
+    "No adapter chosen. Pair it in the phone's Bluetooth settings first.": 'Vmesnik ni izbran. Najprej ga seznanite v nastavitvah Bluetooth na telefonu.',
+    'Looking at the van…': 'Pregledujem vozilo…', 'The adapter disconnected. Connect again.': 'Vmesnik se je odklopil. Povežite znova.', 'The adapter disconnected.': 'Vmesnik se je odklopil.',
+    'The van did not answer. Is the ignition on?': 'Vozilo ne odgovarja. Je vžig vključen?', 'This adapter is not supported here (it may be a Bluetooth 3.0 adapter).': 'Ta vmesnik tukaj ni podprt (morda je vmesnik Bluetooth 3.0).',
+    '2.1 diesel (OM651)': '2.1 dizel (OM651)', 'engine not in the app yet': 'motor še ni v aplikaciji',
+    'Regeneration is recognised from exhaust temperature on this engine. This is a test version: the alert has not yet been checked against a real regeneration.': 'Pri tem motorju regeneracijo prepoznamo po temperaturi izpuha. To je testna različica: opozorilo še ni preverjeno ob resnični regeneraciji.',
+    'This engine is not in the app yet, so only standard values are shown and there is no regeneration alert. Fault codes work.': 'Ta motor še ni v aplikaciji, zato so prikazane samo standardne vrednosti in ni opozorila o regeneraciji. Kode napak delujejo.',
+    // drive screen
+    'Regeneration running': 'Regeneracija poteka', 'Regeneration finished': 'Regeneracija končana', 'Safe to switch off.': 'Motor lahko ugasnete.', 'No regeneration alert': 'Ni opozorila o regeneraciji',
+    'Not available for this van yet.': 'Za to vozilo še ni na voljo.', 'No regeneration running': 'Regeneracija ne poteka', 'The van stopped answering': 'Vozilo ne odgovarja več', 'Ignition off? Readings continue when it answers again.': 'Vžig izključen? Odčitki se nadaljujejo, ko spet odgovori.',
+    'Exhaust temp 1': 'Temp. izpuha 1', 'Exhaust temp 2': 'Temp. izpuha 2', 'DPF pressure': 'Tlak DPF', 'Coolant': 'Hladilna tekočina', 'Oil': 'Olje', 'Boost pressure': 'Polnilni tlak', 'Fuel pressure': 'Tlak goriva', 'Battery': 'Akumulator',
+    'Air pressure outside': 'Zunanji zračni tlak', 'Since last event': 'Od zadnjega dogodka', 'Engine speed': 'Vrtljaji motorja', 'Speed': 'Hitrost', 'Engine load': 'Obremenitev motorja', 'Accelerator pedal': 'Stopalka za plin', 'Outside temperature': 'Zunanja temperatura', 'Unit voltage': 'Napetost krmilnika',
+    'Exhaust': 'Izpuh', 'Boost': 'Polnilni tlak', 'Exhaust 1': 'Izpuh 1', 'Exhaust 2': 'Izpuh 2', 'Regeneration level': 'Raven regeneracije', 'Upper normal level': 'Zgornja običajna raven', 'now': 'zdaj',
+    'Warning': 'Opozorilo', 'Warnings': 'Opozorila',
+    'Exhaust very hot. Ease off and let it cool before switching off.': 'Izpuh je zelo vroč. Popustite plin in pustite, da se ohladi, preden ugasnete.',
+    'Very high. The filter is restricted.': 'Zelo visok. Filter je zamašen.', 'High at idle. The filter is restricted, or its pressure sensor or hoses are faulty.': 'Visok v prostem teku. Filter je zamašen ali pa je okvarjeno tipalo tlaka oziroma njegove cevke.',
+    'Coolant too hot. Stop when safe and let the engine cool.': 'Hladilna tekočina je prevroča. Varno ustavite in pustite, da se motor ohladi.', 'Engine is not warming up. The thermostat may be stuck open.': 'Motor se ne ogreje. Termostat je morda obtičal odprt.',
+    'Oil too hot. Ease off and let it cool.': 'Olje je prevroče. Popustite plin in pustite, da se ohladi.', 'Boost too high. Turbo control fault.': 'Polnilni tlak je previsok. Napaka krmiljenja turbine.',
+    'Fuel pressure too high. Pressure regulator or sensor.': 'Tlak goriva je previsok. Regulator tlaka ali tipalo.', 'Low at idle. Fuel filter, fuel supply or pressure regulator.': 'Nizek v prostem teku. Filter goriva, dovod goriva ali regulator tlaka.', 'High at idle. Pressure regulator or sensor.': 'Visok v prostem teku. Regulator tlaka ali tipalo.',
+    '150–500, up to 700 in regeneration': '150–500, med regeneracijo do 700', '100–450, up to 650 in regeneration': '100–450, med regeneracijo do 650', 'under 15 at idle, under 100 driving': 'pod 15 v prostem teku, pod 100 med vožnjo',
+    '80–105 when warm': '80–105, ko je ogret', '80–120 when warm': '80–120, ko je ogret', 'about 1.0 at idle, up to 2.9 under load': 'okoli 1,0 v prostem teku, do 2,9 pod obremenitvijo', '250–400 at idle, up to 1,800 under load': '250–400 v prostem teku, do 1.800 pod obremenitvijo',
+    'Engine running': 'Motor deluje', 'Distance': 'Razdalja', 'Top exhaust temperature': 'Najvišja temp. izpuha', 'Top boost': 'Najvišji polnilni tlak', 'Top coolant': 'Najvišja temp. hladilne tekočine', 'Top oil': 'Najvišja temp. olja', 'Top DPF pressure': 'Najvišji tlak DPF', 'Regenerations': 'Regeneracije',
+    // health check
+    'OK': 'V redu', 'Check': 'Preveri', 'Later': 'Kasneje', 'All checked values are normal': 'Vse preverjene vrednosti so običajne', 'Engine': 'Motor',
+    'Fuel pressure at idle': 'Tlak goriva v prostem teku', 'Boost at idle': 'Polnilni tlak v prostem teku', 'DPF pressure at idle': 'Tlak DPF v prostem teku', 'Exhaust temperature': 'Temperatura izpuha', 'Charging': 'Polnjenje', 'Engine values': 'Vrednosti motorja',
+    'Not running. Start the engine and run the check again.': 'Ne deluje. Zaženite motor in ponovite pregled.', 'Only checked at warm idle.': 'Preverja se samo pri ogretem motorju v prostem teku.', 'Only checked at idle.': 'Preverja se samo v prostem teku.',
+    'Filter restricted, or sensor or hoses faulty.': 'Filter zamašen ali okvarjeno tipalo oziroma cevke.', 'Raised.': 'Povišan.', 'Only checked with the engine running.': 'Preverja se samo pri delujočem motorju.', 'None active.': 'Nobeno ni aktivno.',
+    'Not read yet. Read them on the Faults tab.': 'Še niso prebrane. Preberite jih v zavihku Napake.', 'None stored.': 'Nobena ni shranjena.', 'This engine is not in the app yet, so only a few values can be checked.': 'Ta motor še ni v aplikaciji, zato je mogoče preveriti le nekaj vrednosti.',
+    // faults
+    'Engine light': 'Lučka motorja', 'ON': 'SVETI', 'Off': 'Ne sveti', 'Emission codes stored': 'Shranjene emisijske kode', 'Driven with engine light on': 'Prevoženo s prižgano lučko', 'Time with engine light on': 'Čas s prižgano lučko', 'Since codes were cleared': 'Od brisanja kod', 'Warm-ups since cleared': 'Ogrevanj od brisanja',
+    'active now': 'aktivna zdaj', 'stored': 'shranjena', 'pending': 'v čakanju', 'engine light': 'lučka motorja', 'earlier': 'prejšnja', 'gone': 'ni več', 'active': 'aktivna', 'engine': 'motor', 'gearbox': 'menjalnik', 'emissions unit': 'krmilnik emisij',
+    'No description in the app yet for this code. Send it to us and we add it.': 'Za to kodo v aplikaciji še ni opisa. Pošljite nam jo in jo dodamo.', 'No fault codes stored.': 'Ni shranjenih kod napak.', 'First time seen on this phone.': 'Prvič videna na tem telefonu.', 'No longer present': 'Ni več prisotno',
+    'The signal from this sensor is missing or not plausible.': 'Signal tega tipala manjka ali ni verjeten.', 'Sensor plug and wiring, then the sensor.': 'Vtič in ožičenje tipala, nato tipalo.', 'Electrical fault in this control circuit.': 'Električna napaka v tem krmilnem tokokrogu.', 'Plug and wiring, then the part itself.': 'Vtič in ožičenje, nato sam del.',
+    // report
+    'Vehicle diagnostic report': 'Diagnostično poročilo vozila', 'Vehicle': 'Vozilo', 'Odometer (as typed by the owner)': 'Števec (kot ga je vpisal lastnik)', 'Engine control unit software': 'Programska oprema krmilnika motorja', 'not given by the vehicle': 'vozilo je ni posredovalo',
+    '1  Fault codes': '1  Kode napak', '2  Measured values': '2  Izmerjene vrednosti', '3  Health check': '3  Pregled stanja', '4  Warnings and regenerations while connected': '4  Opozorila in regeneracije med povezavo',
+    'Fault codes were not read for this report.': 'Kode napak za to poročilo niso bile prebrane.', 'Engine light (MIL)': 'Lučka motorja (MIL)', 'off': 'ne sveti', 'Emission-related codes stored': 'Shranjene emisijske kode', 'Distance driven with MIL on': 'Prevoženo s prižgano lučko MIL', 'Distance since codes cleared': 'Prevoženo od brisanja kod', 'Warm-ups since codes cleared': 'Ogrevanj od brisanja kod',
+    'Code': 'Koda', 'Status': 'Stanje', 'Control unit': 'Krmilnik', 'Description': 'Opis', 'No description available': 'Opis ni na voljo',
+    'Code notation: standard OBD code, then the two-character failure type from the control unit (for example P242F-97). Status: active = failing now, stored = confirmed, pending = seen once, MIL = requests the engine light.': 'Zapis kode: standardna koda OBD, nato dvomestna vrsta napake iz krmilnika (na primer P242F-97). Stanje: aktivna = napaka je prisotna zdaj, shranjena = potrjena, v čakanju = videna enkrat, MIL = zahteva lučko motorja.',
+    'At report time': 'Ob poročilu', 'Normal range (same unit)': 'Običajno območje (ista enota)',
+    'Exhaust gas temperature, sensor 1': 'Temperatura izpušnih plinov, tipalo 1', 'Exhaust gas temperature, sensor 2': 'Temperatura izpušnih plinov, tipalo 2', 'DPF differential pressure': 'Diferenčni tlak DPF', 'Coolant temperature': 'Temperatura hladilne tekočine', 'Engine oil temperature': 'Temperatura motornega olja',
+    'Boost pressure (absolute)': 'Polnilni tlak (absolutni)', 'Fuel rail pressure': 'Tlak v skupnem vodu', 'Battery voltage (engine unit)': 'Napetost akumulatorja (krmilnik motorja)', 'Atmospheric pressure': 'Atmosferski tlak', 'Distance since last event (unverified counter)': 'Razdalja od zadnjega dogodka (nepreverjen števec)',
+    'Vehicle speed': 'Hitrost vozila', 'Calculated engine load': 'Izračunana obremenitev motorja', 'Accelerator pedal position': 'Položaj stopalke za plin', 'Ambient temperature': 'Zunanja temperatura', 'Control unit voltage': 'Napetost krmilnika',
+    '* Read from the engine control unit by its internal value number; identification and scaling are not yet verified against a workshop tester. Treat as indicative.': '* Prebrano iz krmilnika motorja po interni številki vrednosti; prepoznava in skaliranje še nista preverjena s servisnim testerjem. Upoštevajte kot okvirno.',
+    'The health check was not run for this report.': 'Pregled stanja za to poročilo ni bil izveden.', 'CHECK': 'PREVERI', 'not checked': 'ni preverjeno', 'No value left its normal range.': 'Nobena vrednost ni zapustila običajnega območja.', 'No DPF regeneration recognised today.': 'Danes ni bila prepoznana nobena regeneracija DPF.',
+  };
+  const SENSOR_SL = { 'Air mass': 'masa zraka', 'EGR position': 'položaj EGR', 'Intake flap position': 'položaj sesalne lopute', 'Water in fuel': 'voda v gorivu', 'DPF pressure': 'tlak DPF', 'Oxygen': 'kisik', 'Intake pressure': 'tlak v sesalnem kolektorju', 'Intake air temperature': 'temperatura sesalnega zraka',
+    'Accelerator pedal': 'stopalka za plin', 'Fuel temperature': 'temperatura goriva', 'Boost pressure': 'polnilni tlak', 'Crankshaft position': 'položaj ročične gredi', 'Camshaft position': 'položaj odmične gredi', 'Exhaust pressure': 'tlak izpuha', 'Speed': 'hitrost', 'Oil pressure': 'tlak olja',
+    'AdBlue level': 'nivo AdBlue', 'AdBlue pressure': 'tlak AdBlue', 'AdBlue temperature': 'temperatura AdBlue', 'Outside air pressure': 'zunanji zračni tlak', 'Exhaust temperature 3': 'temperatura izpuha 3', 'Exhaust temperature 4': 'temperatura izpuha 4', 'Turbo position': 'položaj turbine',
+    'Glow plug': 'žarilna svečka', 'EGR valve': 'ventil EGR', 'Cooling fan': 'ventilator hladilnika', 'Fuel pump': 'črpalka goriva', 'Turbo control': 'krmiljenje turbine', 'Intake flap': 'sesalna loputa', 'AdBlue tank heater': 'grelnik rezervoarja AdBlue', 'AdBlue injector': 'šoba AdBlue',
+    'AdBlue pump': 'črpalka AdBlue', 'AdBlue heater': 'grelnik AdBlue', 'Throttle flap motor': 'motor dušilne lopute', 'Injector supply': 'napajanje šob', 'EGR cooler bypass': 'obvod hladilnika EGR' };
+  const list = (s) => s.split(', ').map((x) => tr(x)).join(', ');
+  const RULES = [
+    [/^Connecting to (.+)…$/, (m) => `Povezujem z ${m[1]}…`], [/^Connected to (.+)\.$/, (m) => `Povezano z ${m[1]}.`], [/^Could not connect: (.*)$/, (m) => `Povezava ni uspela: ${tr(m[1])}`], [/^(.+) · DEMO$/, (m) => `${tr(m[1])} · DEMO`],
+    [/^Keep the engine on and keep driving\. (\d+) min so far\.$/, (m) => `Ne ugašajte motorja in vozite naprej. Doslej ${m[1]} min.`],
+    [/^(.+), last 10 minutes \((.+)\)$/, (m) => `${tr(m[1])}, zadnjih 10 minut (${m[2]})`], [/^(\d+) min ago$/, (m) => `pred ${m[1]} min`],
+    [/^(\d+) readings kept on this phone, (\d+) regenerations? and (\d+) warnings? seen\.$/, (m) => `Odčitkov na tem telefonu: ${m[1]}, regeneracij: ${m[2]}, opozoril: ${m[3]}.`],
+    [/^normal (.+)$/, (m) => `običajno ${tr(m[1])}`],
+    [/^(\d+) to look at$/, (m) => `Za pregled: ${m[1]}`], [/^Nothing wrong found, (\d+) not checked yet$/, (m) => `Nič narobe, še nepreverjeno: ${m[1]}`],
+    [/^(.+ °C), not warm yet\. Check again when warm\.$/, (m) => `${m[1]}, še ni ogret. Preverite znova, ko bo ogret.`], [/^(.+ °C), normal 80–120 when fully warm\.$/, (m) => `${m[1]}, običajno 80–120, ko je povsem ogret.`], [/^(.+ °C), not warm yet\.$/, (m) => `${m[1]}, še ni ogret.`],
+    [/^(.+ bar), should match outside pressure \((.+)\)\.$/, (m) => `${m[1]}, ujemati se mora z zunanjim tlakom (${m[2]}).`], [/^(.+ mbar), normal under 15\. ?(.*)$/, (m) => `${m[1]}, običajno pod 15. ${tr(m[2])}`.trim()],
+    [/^(.+ °C), regeneration running\.$/, (m) => `${m[1]}, regeneracija poteka.`], [/^(.+ V), normal 13\.2–15\.0 with the engine running\.$/, (m) => `${m[1]}, običajno 13,2–15,0 pri delujočem motorju.`],
+    [/^(-?[\d.]+ \S+), normal ([\d.–-]+)\.$/, (m) => `${m[1]}, običajno ${m[2]}.`], [/^(\d+) stored or active\.$/, (m) => `Shranjenih ali aktivnih: ${m[1]}.`],
+    [/^Check first: (.*)$/, (m) => `Najprej preverite: ${tr(m[1])}`], [/^First seen (.+), in (\d+) reads on this phone\.$/, (m) => `Prvič videna ${m[1]}, v ${m[2]} branjih na tem telefonu.`], [/^Last seen (.+)\.$/, (m) => `Nazadnje videna ${m[1]}.`],
+    [/^(.+) sensor fault\.?$/, (m) => `Napaka tipala: ${SENSOR_SL[m[1]] || m[1]}`], [/^(.+) circuit fault\.?$/, (m) => `Napaka tokokroga: ${SENSOR_SL[m[1]] || m[1]}`],
+    // report
+    [/^Read out over the OBD socket on (.+) at (.+)\. Read-only: nothing was cleared or changed\.$/, (m) => `Odčitano prek vtičnice OBD dne ${m[1]} ob ${m[2]}. Samo branje: nič ni bilo izbrisano ali spremenjeno.`], [/^Owner's description: (.*)$/, (m) => `Opis lastnika: ${m[1]}`],
+    [/^Suggested first checks: (.*?)(?:  \(First seen by this app (.+), in (\d+) reads\.\))?$/, (m) => `Predlagani prvi pregledi: ${tr(m[1])}${m[2] ? `  (Aplikacija jo je prvič videla ${m[2]}, v ${m[3]} branjih.)` : ''}`],
+    [/^Seen in earlier reads but not now: (.*)\.$/, (m) => `Videno v prejšnjih branjih, zdaj pa ne: ${m[1].replace(/\(last /g, '(nazadnje ')}.`],
+    [/^(.+) \*$/, (m) => `${tr(m[1])} *`], [/^(.+)  OUT OF RANGE$/, (m) => `${m[1]}  ZUNAJ OBMOČJA`],
+    [/^Engine at report time: (\d+) rpm, (\d+) km\/h\. Min and max cover (\d+) min of engine running and ([\d.]+) km since the app connected\.$/, (m) => `Motor ob poročilu: ${m[1]} vrt/min, ${m[2]} km/h. Min in maks zajemata ${m[3]} min delovanja motorja in ${m[4]} km od povezave aplikacije.`],
+    [/^Run at (.+), engine (warm|not yet warm), (idling at standstill|not at idle)\.$/, (m) => `Izveden ob ${m[1]}, motor ${m[2] === 'warm' ? 'ogret' : 'še ni ogret'}, ${m[3] === 'not at idle' ? 'ni v prostem teku' : 'v prostem teku, vozilo stoji'}.`],
+    [/^DPF regenerations recognised today: (.*)\. Recognised from exhaust temperature; not yet verified\.$/, (m) => `Danes prepoznane regeneracije DPF: ${m[1].replace(/\(not finished\)/g, '(ni končana)')}. Prepoznano po temperaturi izpuha; še ni preverjeno.`],
+    [/^Vito \/ V-Class diagnostics app\. Read-only OBD readout, not a workshop diagnosis\. Page (\d+) of (\d+)$/, (m) => `Aplikacija za diagnostiko Vito / V-Class. Odčitek OBD samo za branje, ni servisna diagnoza. Stran ${m[1]} od ${m[2]}`],
+    [/^(.+): (-?[\d.,]+) (\S+)$/, (m) => `${tr(m[1])}: ${m[2]} ${m[3]}`],
+    [/^([A-Za-z ]+(?:, [A-Za-z ]+)+)$/, (m) => list(m[1])],
+  ];
+  let lang = 'en';
+  try { lang = localStorage.getItem('mb_lang') || ((navigator.language || '').toLowerCase().startsWith('sl') ? 'sl' : 'en'); } catch {}
+  function tr(s) {
+    if (SL[s] != null) return SL[s];
+    if (s.endsWith('.') && SL[s.slice(0, -1)] != null) return `${SL[s.slice(0, -1)]}.`;
+    for (const [re, f] of RULES) { const m = s.match(re); if (m) return f(m); }
+    return s;
+  }
+  const T = (s) => (lang === 'sl' ? tr(String(s)) : s);
+  const LOC = () => (lang === 'sl' ? 'sl-SI' : LOC());
+  function say(n) { // one piece of text on the page
+    const raw = n._en != null ? n._en : n.nodeValue, core = raw.trim();
+    if (!core) return;
+    if (lang === 'sl') { const t = tr(core); if (t !== core) { n._en = raw; const out = raw.replace(core, () => t); if (n.nodeValue !== out) n.nodeValue = out; } }
+    else if (n._en != null && n.nodeValue !== n._en) n.nodeValue = n._en;
+  }
+  function sayAll(root) {
+    if (root.nodeType === 3) return say(root);
+    if (root.nodeType !== 1 || root.tagName === 'SCRIPT' || root.tagName === 'STYLE') return;
+    const w = document.createTreeWalker(root, 4); // text nodes
+    for (let n = w.nextNode(); n; n = w.nextNode()) say(n);
+    for (const el of root.querySelectorAll ? root.querySelectorAll('[placeholder]') : []) { if (el._enp == null) el._enp = el.placeholder; el.placeholder = lang === 'sl' ? tr(el._enp) : el._enp; }
+  }
+  new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') say(m.target); else for (const n of m.addedNodes) sayAll(n); } }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  function setLang(l) {
+    lang = l; try { localStorage.setItem('mb_lang', l); } catch {}
+    document.documentElement.lang = l; $('lang').textContent = l === 'sl' ? 'EN' : 'SL';
+    sayAll(document.body);
+  }
+  $('lang').onclick = () => setLang(lang === 'sl' ? 'en' : 'sl');
+
 
   if (!navigator.bluetooth) $('connect').disabled = true;
   if (!navigator.serial) $('connect3').disabled = true;
@@ -591,21 +722,22 @@
   function loadPdf() {
     return new Promise((resolve, reject) => {
       if (window.jspdf) return resolve();
-      const sc = document.createElement('script'); sc.src = 'jspdf.umd.min.js'; sc.onload = () => resolve(); sc.onerror = () => reject(new Error('The PDF part of the app did not load. Check the connection and try again.'));
+      const sc = document.createElement('script'); sc.src = 'jspdf.umd.min.js'; sc.onload = () => { const f = document.createElement('script'); f.src = 'pdf-font.js'; f.onload = () => resolve(); f.onerror = sc.onerror; document.head.appendChild(f); }; sc.onerror = () => reject(new Error('The PDF part of the app did not load. Check the connection and try again.'));
       document.head.appendChild(sc);
     });
   }
-  const clean = (t) => String(t).replace(/[–—]/g, '-').replace(/[^\x20-\x7E°±µ·éèàüöäßŠšŽž]/g, (c) => ({ 'č': 'c', 'Č': 'C', 'ć': 'c', 'Ć': 'C', 'đ': 'd', 'Đ': 'D' }[c] || ''));
+  const clean = (t) => T(String(t)).replace(/[^\x20-\x7E\u00A0-\u017F\u2013\u2014\u2018-\u201D\u2026\u2022]/g, '');
   function buildReport() {
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    doc.addFileToVFS('mb.ttf', window.MB_FONT.regular); doc.addFont('mb.ttf', 'mb', 'normal'); doc.addFileToVFS('mbb.ttf', window.MB_FONT.bold); doc.addFont('mbb.ttf', 'mb', 'bold');
     const L = 15, R = 195, W = R - L; let y = 16;
     const room = (h) => { if (y + h > 282) { doc.addPage(); y = 16; } };
-    const text = (t, x, size, style, color, maxW) => { doc.setFont('helvetica', style || 'normal'); doc.setFontSize(size); doc.setTextColor(...(color || [20, 20, 20])); const lines = doc.splitTextToSize(clean(t), maxW || W); doc.text(lines, x, y); return lines.length; };
+    const text = (t, x, size, style, color, maxW) => { doc.setFont('mb', style || 'normal'); doc.setFontSize(size); doc.setTextColor(...(color || [20, 20, 20])); const lines = doc.splitTextToSize(clean(t), maxW || W); doc.text(lines, x, y); return lines.length; };
     const para = (t, size, style, color, x, maxW) => { const lines = doc.splitTextToSize(clean(t), maxW || W - ((x || L) - L)); doc.setFontSize(size); room(lines.length * size * 0.42 + 1); const n = text(t, x || L, size, style, color, maxW || W - ((x || L) - L)); y += n * size * 0.42 + 1; };
     const head = (t) => { room(14); y += 4; doc.setFillColor(235, 238, 242); doc.rect(L, y - 4.6, W, 6.6, 'F'); text(t, L + 2, 10.5, 'bold'); y += 6; };
     const row = (cells, xs, size, style, color, noLine) => { // one table row, cells wrapped to their column
-      doc.setFont('helvetica', style || 'normal'); doc.setFontSize(size);
+      doc.setFont('mb', style || 'normal'); doc.setFontSize(size);
       const wrapped = cells.map((c, i) => doc.splitTextToSize(clean(c), (xs[i + 1] || R) - xs[i] - 2));
       const h = Math.max(...wrapped.map((w) => w.length)) * size * 0.42 + 1.6;
       room(h); doc.setTextColor(...(color || [20, 20, 20]));
@@ -614,7 +746,7 @@
     };
     const when = new Date();
     text('Vehicle diagnostic report', L, 17, 'bold'); y += 7;
-    para(`Read out over the OBD socket on ${when.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })} at ${when.toTimeString().slice(0, 5)}. Read-only: nothing was cleared or changed.`, 9.5, 'normal', [90, 90, 90]);
+    para(`Read out over the OBD socket on ${when.toLocaleDateString(LOC(), { day: 'numeric', month: 'long', year: 'numeric' })} at ${when.toTimeString().slice(0, 5)}. Read-only: nothing was cleared or changed.`, 9.5, 'normal', [90, 90, 90]);
     y += 1;
     const info = [['Vehicle', $('rVan').value.trim() || '-'], ['VIN', vinFull || 'not given by the vehicle'], ['Odometer (as typed by the owner)', $('rKm').value.trim() ? `${$('rKm').value.trim()} km` : '-'], ['Engine', profile.label], ['Engine control unit software', swText || '-']];
     for (const [k, v] of info) row([k, v], [L, L + 62], 9.5);
@@ -629,12 +761,12 @@
       else {
         row(['Code', 'Status', 'Control unit', 'Description'], [L, L + 24, L + 56, L + 82], 8.5, 'bold', [90, 90, 90]);
         for (const c of lastRead.codes) {
-          row([c.key, c.status, c.unit, `${c.title}. ${c.meaning}`], [L, L + 24, L + 56, L + 82], 9.5, null, null, !!c.check);
-          if (c.check) { y -= 1.5; para(`Suggested first checks: ${c.check}${c.seen && c.seen.seen > 1 ? `  (First seen by this app ${new Date(c.seen.first).toLocaleDateString('en-GB')}, in ${c.seen.seen} reads.)` : ''}`, 8.5, 'normal', [90, 90, 90], L + 82); y += 2; doc.setDrawColor(225); doc.line(L, y - 3.4, R, y - 3.4); }
+          row([c.key, c.status, c.unit, `${T(c.title).replace(/\.$/, '')}. ${T(c.meaning)}`], [L, L + 24, L + 56, L + 82], 9.5, null, null, !!c.check);
+          if (c.check) { y -= 1.5; para(`Suggested first checks: ${c.check}${c.seen && c.seen.seen > 1 ? `  (First seen by this app ${new Date(c.seen.first).toLocaleDateString(LOC())}, in ${c.seen.seen} reads.)` : ''}`, 8.5, 'normal', [90, 90, 90], L + 82); y += 2; doc.setDrawColor(225); doc.line(L, y - 3.4, R, y - 3.4); }
         }
         para('Code notation: standard OBD code, then the two-character failure type from the control unit (for example P242F-97). Status: active = failing now, stored = confirmed, pending = seen once, MIL = requests the engine light.', 8, 'normal', [110, 110, 110]);
       }
-      if (lastRead.gone.length) para(`Seen in earlier reads but not now: ${lastRead.gone.map((g) => `${g.key} (last ${new Date(g.last).toLocaleDateString('en-GB')})`).join(', ')}.`, 9, 'normal');
+      if (lastRead.gone.length) para(`Seen in earlier reads but not now: ${lastRead.gone.map((g) => `${g.key} (last ${new Date(g.last).toLocaleDateString(LOC())})`).join(', ')}.`, 9, 'normal');
     }
 
     head('2  Measured values');
@@ -667,7 +799,7 @@
     para(rs.length ? `DPF regenerations recognised today: ${rs.map((r) => `${new Date(r.start).toTimeString().slice(0, 5)}${r.end ? `-${new Date(r.end).toTimeString().slice(0, 5)}` : ' (not finished)'}`).join(', ')}. Recognised from exhaust temperature; not yet verified.` : 'No DPF regeneration recognised today.', 9.5);
 
     const pages = doc.getNumberOfPages();
-    for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(130); doc.text(clean(`Vito / V-Class diagnostics app. Read-only OBD readout, not a workshop diagnosis. Page ${i} of ${pages}`), L, 291); }
+    for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFont('mb', 'normal'); doc.setFontSize(8); doc.setTextColor(130); doc.text(clean(`Vito / V-Class diagnostics app. Read-only OBD readout, not a workshop diagnosis. Page ${i} of ${pages}`), L, 291); }
     return doc;
   }
   $('mech').onclick = async () => {
@@ -781,6 +913,67 @@
     [/^P054[5-6]$/, ['Exhaust temperature sensor 1 circuit', 'Electrical fault at an exhaust temperature sensor.', 'Sensor plug and wiring, then the sensor.']],
     [/^P203[2-3]$/, ['Exhaust temperature sensor 2 circuit', 'Electrical fault at an exhaust temperature sensor.', 'Sensor plug and wiring, then the sensor.']],
   ];
+  // Slovenian for the fault descriptions, by code; matched to the English above when the page starts.
+  const W1 = 'Vtič in ožičenje tipala, nato tipalo.', W2 = 'Vtič tipala, ožičenje, nato tipalo.', W3 = 'Napetost akumulatorja, varovalke, ožičenje.', W4 = 'Tipalo NOx je pri teh motorjih pogosta okvara.';
+  const FAULTS_SL = {
+    P0087: ['Tlak goriva prenizek', 'Motor ne dobi tlaka goriva, ki ga zahteva.', 'Najprej filter goriva, nivo goriva in puščanja; nato tipalo tlaka in črpalka.'],
+    P0088: ['Tlak goriva previsok', 'Tlak v skupnem vodu je višji od zahtevanega.', 'Regulator tlaka in tipalo tlaka v skupnem vodu.'],
+    P0101: ['Odčitek merilnika mase zraka zunaj območja', 'Izmerjeni sesalni zrak se ne ujema s pričakovanji motorja. Motor lahko deluje z bogato zmesjo in ustvarja več saj.', 'Puščanje zraka in zrahljane cevi za merilnikom, zračni filter, nato sam merilnik. Vzrok je lahko tudi zataknjen ventil EGR.'],
+    P0102: ['Signal merilnika mase zraka prenizek', 'Signal tipala je nižji od možnega.', W1], P0103: ['Signal merilnika mase zraka previsok', 'Signal tipala je višji od možnega.', W1],
+    P0172: ['Prebogata zmes', 'Preveč goriva glede na vsesani zrak. To ustvarja več saj in hitreje polni DPF.', 'Pogosto sledi napaki merilnika mase zraka. Tudi puščanje polnilnega zraka, ventil EGR, puščajoča šoba.'],
+    P0234: ['Polnilni tlak turbine previsok', 'Polnilni tlak je presegel mejo.', 'Krmiljenje turbine (aktuator, lopatice), tipalo polnilnega tlaka.'],
+    P0299: ['Polnilni tlak turbine prenizek', 'Turbina ne doseže polnilnega tlaka, ki ga zahteva motor. Običajno se čuti kot manj moči.', 'Cevi in hladilnik polnilnega zraka (puščanje), aktuator turbine, ventil EGR, zataknjen v odprtem položaju.'],
+    P0400: ['Napaka pretoka EGR', 'Vračanje izpušnih plinov ne teče, kot je ukazano.', 'Ventil in hladilnik EGR zaradi oblog saj.'], P0401: ['Pretok EGR prenizek', 'Vrača se premalo izpušnih plinov.', 'Ventil in hladilnik EGR, zamašena s sajami.'],
+    P0402: ['Pretok EGR previsok', 'Vrača se preveč izpušnih plinov.', 'Ventil EGR, zataknjen v odprtem položaju.'], P0404: ['Ventil EGR zunaj območja', 'Ventil EGR ne doseže ukazanega položaja.', 'Ventil EGR se zatika zaradi saj.'],
+    P2002: ['Učinkovitost DPF prenizka', 'Filter ne zadržuje saj, kot bi moral.', 'Počen ali poškodovan filter ali napaka tipala tlaka.'],
+    P242F: ['DPF zamašen s pepelom', 'Krmilnik motorja izračuna, da je filter zamašen s pepelom. Pepela ni mogoče izgoreti, zato regeneracija ne pomaga.', 'Najprej tipalo tlaka DPF in njegove cevke. Če so v redu, je treba filter očistiti ali zamenjati.'],
+    P244A: ['Razlika tlaka na DPF prenizka', 'Na filtru je manj tlaka od pričakovanega.', 'Cevke tipala tlaka (počene ali snete), poškodovan filter.'], P244B: ['Razlika tlaka na DPF previsoka', 'Na filtru je več tlaka od pričakovanega. Filter je zamašen.', 'Tipalo tlaka in cevke, nato količina saj ali pepela.'],
+    P2452: ['Tokokrog tipala tlaka DPF', 'Električna napaka na tipalu tlaka DPF.', W2], P2453: ['Odčitek tipala tlaka DPF zunaj območja', 'Odčitek tipala tlaka DPF ni verjeten.', 'Zamašene ali počene cevke tipala, nato tipalo.'],
+    P2454: ['Signal tipala tlaka DPF prenizek', 'Električna napaka na tipalu tlaka DPF.', W2], P2455: ['Signal tipala tlaka DPF previsok', 'Električna napaka na tipalu tlaka DPF.', W2],
+    P2458: ['Regeneracija DPF traja predolgo', 'Regeneracije se ne končajo v pričakovanem času.', 'Prekinjene regeneracije (ugasnjen motor), tipala temperature izpuha.'],
+    P2459: ['DPF se regenerira prepogosto', 'Vozilo se regenerira pogosteje, kot bi se moralo.', 'Kratke vožnje, tipalo tlaka DPF, vse, kar povzroča več saj (merilnik mase zraka, EGR, šobe).'],
+    P2463: ['Preveč saj v DPF', 'V filtru je preveč saj. Saje je mogoče izgoreti, pepela pa ne.', 'Daljša vožnja z enakomerno hitrostjo omogoči regeneracijo. Če lučka ostane, tipala in regeneracija v servisu.'],
+    P20E8: ['Tlak AdBlue prenizek', 'Sistem AdBlue ne ustvari tlaka.', 'Nivo in kakovost AdBlue, črpalka, zamrznjeni ali zamašeni vodi.'], P20EE: ['Učinkovitost katalizatorja AdBlue prenizka', 'Katalizator SCR ne zmanjša NOx dovolj.', 'Kakovost AdBlue, šoba AdBlue, tipala NOx.'],
+    P2200: ['Tokokrog tipala NOx (pred katalizatorjem)', 'Električna napaka na prvem tipalu NOx.', W1], P2201: ['Tipalo NOx (pred katalizatorjem) zunaj območja', 'Odčitek prvega tipala NOx ni verjeten.', W4], P229F: ['Tipalo NOx (za katalizatorjem) zunaj območja', 'Odčitek drugega tipala NOx ni verjeten.', W4],
+    P0544: ['Tokokrog tipala temperature izpuha 1', 'Električna napaka na tipalu temperature izpuha. Dokler je prisotna, je regeneracija lahko blokirana.', W1], P2031: ['Tokokrog tipala temperature izpuha 2', 'Električna napaka na tipalu temperature izpuha. Dokler je prisotna, je regeneracija lahko blokirana.', W1],
+    P0562: ['Nizka napetost sistema', 'Krmilnik motorja je zaznal nizko napetost akumulatorja.', 'Stanje akumulatorja in polnjenje.'],
+    P0016: ['Ročična in odmična gred nista usklajeni', 'Signala položaja se ne ujemata. Pogosto raztegnjena razvodna veriga.', 'Razvodna veriga in napenjalec. Ne vozite naprej, če veriga ropota.'],
+    P0069: ['Tipali polnilnega in zunanjega tlaka se ne ujemata', 'Pri ugasnjenem motorju bi morali kazati enako.', 'Tipalo polnilnega tlaka, tipalo zunanjega tlaka.'], P0216: ['Napaka krmiljenja časa vbrizga', 'Čas vbrizga ni tam, kjer ga ukaže krmilnik motorja.', 'Dovod goriva, šobe.'],
+    P0219: ['Previsoki vrtljaji motorja', 'Vrtljaji motorja so presegli mejo.', 'Običajno zgrešena prestava. Če se zgodi samo od sebe, ustavite: motor morda kuri lastno olje.'],
+    P0300: ['Izostanki vžiga na več valjih', 'Zgorevanje je neenakomerno na več kot enem valju.', 'Kakovost in dovod goriva, šobe, kompresija.'], P0420: ['Učinkovitost katalizatorja prenizka', 'Oksidacijski katalizator ne čisti izpuha, kot bi moral.', 'Najprej puščanje izpuha in tipala, nato katalizator.'],
+    P0504: ['Signala stikala zavore se ne ujemata', 'Signala stikala zavornega pedala se ne ujemata.', 'Stikalo zavornih luči.'], P0560: ['Napaka napetosti sistema', 'Napetost akumulatorja, ki jo vidi krmilnik motorja, ni verjetna.', 'Akumulator, polnjenje, masni stiki.'],
+    P0563: ['Napetost sistema previsoka', 'Krmilnik motorja je zaznal napetost nad mejo.', 'Regulator alternatorja.'], P0683: ['Krmilnik žarilnih svečk ne komunicira', 'Krmilnik motorja ne more komunicirati s krmilnikom žarilnih svečk.', 'Krmilnik žarilnih svečk, njegov vtič in varovalka.'],
+    P0700: ['Menjalnik javlja napako', 'Krmilnik menjalnika je zahteval lučko motorja. Prava koda je v krmilniku menjalnika.', 'Preberite krmilnik menjalnika.'],
+    P203F: ['Nivo AdBlue prenizek', 'Rezervoar AdBlue je skoraj prazen.', 'Dolijte AdBlue. Če je rezervoar poln, tipalo nivoja.'], P204F: ['Sistem AdBlue ne deluje pravilno', 'Sistem AdBlue ne zmanjšuje NOx, kot je pričakovano.', 'Kakovost AdBlue, šoba, črpalka, tipala NOx.'],
+    P207F: ['Slaba kakovost AdBlue', 'Tekočina se ne obnaša kot pravi AdBlue.', 'Izpraznite in napolnite s svežim AdBlue; tipalo kakovosti.'], P20E9: ['Tlak AdBlue previsok', 'Tlak v vodu AdBlue je nad mejo.', 'Zamašena šoba ali vod AdBlue.'],
+    P20F4: ['Poraba AdBlue prenizka', 'Porabi se manj AdBlue od pričakovanega.', 'Zamašena šoba AdBlue, kristali v vodu.'], P20F5: ['Poraba AdBlue previsoka', 'Porabi se več AdBlue od pričakovanega.', 'Puščajoča šoba ali vod AdBlue.'],
+    P2138: ['Signala stopalke za plin se ne ujemata', 'Signala obeh tipal stopalke se ne ujemata. Vozilo lahko omeji moč.', 'Enota stopalke, njen vtič in ožičenje.'],
+    P2262: ['Turbina ne daje polnilnega tlaka', 'Turbina sploh ne ustvarja tlaka.', 'Aktuator turbine, počena cev polnilnega zraka, sama turbina.'], P2263: ['Polnilni tlak turbine ni ustrezen', 'Polnilni tlak ne sledi zahtevam motorja.', 'Puščanje polnilnega zraka, aktuator in lopatice turbine, tipalo tlaka izpuha.'],
+    P2269: ['Voda v gorivu', 'Filter goriva je zaznal vodo.', 'Izpustite vodo iz filtra goriva. Preverite vir goriva.'], P2279: ['Puščanje zraka v sesalnem sistemu', 'V motor pride več zraka, kot ga je izmeril merilnik mase zraka.', 'Sesalne cevi in tesnila za merilnikom mase zraka.'],
+    P2280: ['Pretok zraka pred motorjem oviran ali pušča', 'Pretok zraka med zračnim filtrom in merilnikom mase zraka ni pravilen.', 'Zračni filter, sesalna cev.'], P2413: ['Sistem EGR ne deluje pravilno', 'Pretok vrnjenih izpušnih plinov se ne ujema z ukazom.', 'Ventil in hladilnik EGR zaradi saj.'],
+    P2428: ['Temperatura izpuha previsoka', 'Tipalo temperature izpuha je izmerilo vrednost nad mejo.', 'Puščajoča šoba, regeneracija brez nadzora, tipalo.'],
+    P244C: ['Izpuh prehladen za regeneracijo', 'Izpuh se ni dovolj segrel za regeneracijo.', 'Tipala temperature izpuha, termostat, zataknjen v odprtem položaju, kratke vožnje.'], P244D: ['Izpuh prevroč med regeneracijo', 'Temperatura v DPF je med regeneracijo presegla mejo.', 'Preobremenjen filter, puščajoča šoba.'],
+    P2BA9: ['NOx previsok: kakovost AdBlue', 'NOx je nad mejo, vzrok se pripisuje kakovosti AdBlue.', 'Svež AdBlue, šoba AdBlue, tipala NOx.'], P2BAD: ['NOx previsok: vzrok neznan', 'NOx je nad mejo, krmilnik motorja pa ne more določiti vzroka.', 'Tipala NOx, sistem AdBlue, EGR.'], P2BAE: ['NOx previsok: nadzorni sistem', 'NOx je nad mejo, sumljiv je sam nadzor NOx.', 'Tipala NOx.'],
+    U0001: ['Napaka podatkovnega vodila', 'Krmilniki ne morejo pravilno komunicirati po glavnem podatkovnem vodilu.', 'Napetost akumulatorja, ožičenje, okvarjen krmilnik.'],
+    U0100: ['Ni stika s krmilnikom motorja', 'Drug krmilnik je izgubil stik s krmilnikom motorja.', W3], U0101: ['Ni stika s krmilnikom menjalnika', 'Krmilnik menjalnika ne odgovarja.', W3], U0121: ['Ni stika s krmilnikom ABS', 'Krmilnik ABS ne odgovarja.', W3],
+    U010E: ['Ni stika s krmilnikom AdBlue', 'Krmilnik AdBlue ne odgovarja.', 'Varovalka in vtič krmilnika AdBlue.'], U029D: ['Ni stika s tipalom NOx 1', 'Prvo tipalo NOx ne odgovarja.', 'Vtič in ožičenje tipala; tipalo NOx je pogosta okvara.'], U029E: ['Ni stika s tipalom NOx 2', 'Drugo tipalo NOx ne odgovarja.', 'Vtič in ožičenje tipala; tipalo NOx je pogosta okvara.'],
+  };
+  const GROUPS_SL = {
+    'Injector circuit': ['Tokokrog šobe', 'Električna napaka na eni šobi (zadnja številka je valj).', 'Vtič in ožičenje šobe, nato šoba.'],
+    'Glow plug fault': ['Napaka žarilne svečke', 'Žarilna svečka ali njeno krmiljenje ima napako. Hladni zagoni so težji, vpliva lahko tudi na regeneracijo.', 'Žarilne svečke in krmilnik žarilnih svečk.'],
+    'Coolant temperature sensor': ['Tipalo temperature hladilne tekočine', 'Signal temperature hladilne tekočine je okvarjen ali ni verjeten.', 'Vtič in ožičenje tipala, termostat, zataknjen v odprtem položaju.'],
+    'Fuel pressure sensor': ['Tipalo tlaka goriva', 'Signal tipala tlaka v skupnem vodu je okvarjen ali ni verjeten.', W1],
+    'Exhaust temperature sensor 1 circuit': ['Tokokrog tipala temperature izpuha 1', 'Električna napaka na tipalu temperature izpuha.', W1], 'Exhaust temperature sensor 2 circuit': ['Tokokrog tipala temperature izpuha 2', 'Električna napaka na tipalu temperature izpuha.', W1],
+    'Fuel metering fault': ['Napaka doziranja goriva', 'Doziranje visokotlačne črpalke ne sledi ukazu.', 'Dovod in filter goriva, dozirni ventil.'],
+    'One cylinder is weaker than the others': ['En valj je šibkejši od drugih', 'Ta valj prispeva manj, kot bi moral (63 je valj 1, 66 je 2, 69 je 3, 72 je 4).', 'Šoba tega valja, nato kompresija.'],
+    'Misfire on one cylinder': ['Izostanki vžiga na enem valju', 'Zgorevanje na tem valju je neenakomerno (zadnja številka je valj).', 'Šoba tega valja, žarilna svečka, kompresija.'],
+    'Engine unit internal fault': ['Notranja napaka krmilnika motorja', 'Krmilnik motorja javlja napako v sebi.', 'Najprej napetost akumulatorja in masa. Če ostane, krmilnik.'],
+    'Sensor supply voltage fault': ['Napaka napajalne napetosti tipal', '5-voltno napajanje, ki ga krmilnik motorja daje tipalom, ni pravilno. Več tipal lahko hkrati kaže napačno.', 'Tipalo v kratkem stiku ali njegovo ožičenje.'],
+  };
+  const missingSl = [];
+  for (const [c, t] of Object.entries(FAULTS)) { const sl = FAULTS_SL[c]; if (sl) t.forEach((en, i) => { SL[en] = sl[i]; }); else if (!/ (sensor|circuit) fault$/.test(t[0])) missingSl.push(c); }
+  for (const [, t] of GROUPS) { const sl = GROUPS_SL[t[0]]; if (sl) t.forEach((en, i) => { SL[en] = sl[i]; }); else if (!/ (sensor|circuit) fault$/.test(t[0])) missingSl.push(t[0]); }
+  window.__missingSl = missingSl;
   const dtc = (a, b) => 'PCBU'[a >> 6] + ((a >> 4) & 3) + hx(a & 15, 1) + hx(b, 2);
   function explain(code) {
     if (FAULTS[code]) return FAULTS[code];
@@ -828,7 +1021,7 @@
       let hist = {};
       try { hist = JSON.parse(localStorage.getItem(vanKey) || '{}'); } catch {}
       const today = new Date().toISOString();
-      const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      const day = (iso) => new Date(iso).toLocaleDateString(LOC(), { day: 'numeric', month: 'short', year: 'numeric' });
       for (const k of list) { const h = hist[k] = hist[k] || { first: today, seen: 0 }; h.last = today; h.seen++; }
       try { localStorage.setItem(vanKey, JSON.stringify(hist)); } catch {}
       $('faultList').innerHTML = list.length ? list.map((key) => {
@@ -850,6 +1043,7 @@
   };
 
   try { const old = JSON.parse(localStorage.getItem('mb_record') || 'null'); if (old && old.rows) { record.rows = old.rows; record.regens = old.regens || []; record.warnings = old.warnings || []; } } catch {}
+  setLang(lang);
 })();
 </script>
 </body>
