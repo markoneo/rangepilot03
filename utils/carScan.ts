@@ -677,6 +677,11 @@ async function readPack(raw: ObdRaw, layout: (typeof PACKS)[number]): Promise<Pa
  * Finds the battery unit of a car whose layout is known: the standard question
  * to all units, then each that answers is asked for its part number. Returns
  * its address, or null. Only asked with the car standing.
+ *
+ * No pauses in this and the two readers below: they also run with the app in
+ * the background, where a timer does not fire and a pause would never end
+ * (holding the adapter, so the battery % would stop too). The adapter answers
+ * one request before it takes the next, which is all the pacing they need.
  */
 export async function findPackUnit(raw: ObdRaw): Promise<string | null> {
   await raw.send('ATH1');
@@ -691,8 +696,8 @@ export async function findPackUnit(raw: ObdRaw): Promise<string | null> {
   for (const sender of [...senders].sort()) {
     const address = (parseInt(sender, 16) - 8).toString(16).toUpperCase();
     await raw.send(`ATSH${address}`);
-    await sleep(80);
-    const part = await ident(raw, 'F187');
+    const data = payload(await raw.send('22F187', 3000));
+    const part = data && data.startsWith('62F187') ? data.slice(6) : null;
     if (part && PACKS.some((k) => k.part.test(printable(part)))) return address;
   }
   return null;
@@ -706,7 +711,6 @@ export async function findPackUnit(raw: ObdRaw): Promise<string | null> {
 export async function readPackTemps(raw: ObdRaw, address: string): Promise<{ low: number; high: number } | null> {
   if (!/^7E[0-7]$/.test(address)) return null;
   await raw.send(`ATSH${address}`);
-  await sleep(60);
   const { from, max } = PACKS[0].temps;
   const out: number[] = [];
   let missed = 0;
@@ -720,7 +724,6 @@ export async function readPackTemps(raw: ObdRaw, address: string): Promise<{ low
       out.push(v - 40);
       missed = 0;
     } else missed++;
-    await sleep(40);
   }
   return out.length >= 4 ? { low: Math.min(...out), high: Math.max(...out) } : null;
 }
@@ -738,12 +741,10 @@ export async function readPackEnergy(
 ): Promise<{ outAh: number; regenAh: number; volts: number } | null> {
   if (!/^7E[0-7]$/.test(address)) return null;
   await raw.send(`ATSH${address}`);
-  await sleep(40);
   const value = async (id: string): Promise<number | null> => {
     const a = await raw.send(`22${id}`, 2000);
     if (TROUBLE.test(a)) return null;
     const data = payload(a);
-    await sleep(30);
     return data && data.startsWith(`62${id}`) && data.length > 6 && data.length <= 14 ? parseInt(data.slice(6), 16) : null;
   };
   const out = await value('1EC3');

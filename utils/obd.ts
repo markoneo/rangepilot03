@@ -47,6 +47,15 @@ let buffer = '';
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let wanted = false; // the user asked to be connected
 let busy = false;
+/**
+ * Whoever waits for the adapter to be free. Told when it is released, never by
+ * a timer: with the app in the background timers do not fire.
+ */
+const idleWaiters: (() => void)[] = [];
+function release() {
+  busy = false;
+  idleWaiters.shift()?.();
+}
 let fails = 0;
 let idleTicks = 0;
 let writeFails = 0;
@@ -605,7 +614,7 @@ async function poll() {
     fails++;
     dead = ++writeFails >= 2;
   } finally {
-    busy = false;
+    release();
     if (dead) dropLink();
     else if (wanted && state.status === 'connected') schedule();
   }
@@ -627,7 +636,8 @@ export interface ObdRaw {
 
 export async function obdExclusive<T>(fn: (raw: ObdRaw) => Promise<T>): Promise<T> {
   if (state.status !== 'connected' || !link) throw new Error('Connect the OBD adapter first.');
-  for (let i = 0; busy && i < 400; i++) await sleep(15);
+  if (busy) await new Promise<void>((resolve) => idleWaiters.push(resolve));
+  if (state.status !== 'connected' || !link) throw new Error('Connect the OBD adapter first.');
   if (busy) throw new Error('The adapter is busy. Try again.');
   busy = true;
   if (pollTimer) clearTimeout(pollTimer);
@@ -663,7 +673,7 @@ export async function obdExclusive<T>(fn: (raw: ObdRaw) => Promise<T>): Promise<
         if (unitHeader) await cmd(`ATSH${unitHeader}`);
       }
     } catch {}
-    busy = false;
+    release();
     if (wanted && state.status === 'connected') schedule();
   }
 }
@@ -671,6 +681,8 @@ export async function obdExclusive<T>(fn: (raw: ObdRaw) => Promise<T>): Promise<
 /** The link is dead without a disconnect event: close it and connect again. */
 function dropLink() {
   writeFails = 0;
+  // nobody keeps waiting for an adapter that is gone
+  while (idleWaiters.length) idleWaiters.shift()?.();
   if (pollTimer) clearTimeout(pollTimer);
   set({ status: 'lost' });
   retry();
@@ -678,6 +690,7 @@ function dropLink() {
 
 function onDisconnected() {
   if (pollTimer) clearTimeout(pollTimer);
+  while (idleWaiters.length) idleWaiters.shift()?.();
   if (!wanted) {
     link = null;
     set({ status: 'off' });

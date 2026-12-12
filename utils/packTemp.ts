@@ -71,7 +71,10 @@ async function refresh(): Promise<void> {
       unit = saved && /^7E[0-7]$/.test(saved) ? saved : null;
     }
     if (!unit) {
-      // looking for the unit asks every unit one question: only with the car standing
+      // Looking for the unit asks every unit of the car one question. That is only done on the
+      // car it is meant for (the driver's car is a Forthing S7 by its name) and with the car
+      // standing. On any other car the unit comes from the Diagnostics check, if at all.
+      if (!/forthing|s7/i.test(Trip.getTrip()?.carName ?? '')) return;
       if (moving()) return;
       unit = await obdExclusive((raw) => findPackUnit(raw));
       if (!unit) {
