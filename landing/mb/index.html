@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Vito / V-Class diagnostics</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root{--bg:#0B0F14;--card:#111827;--card2:#151d2b;--border:#1F2937;--text:#F3F4F6;--dim:#9CA3AF;--mute:#6B7280;--blue:#3B82F6;--green:#22C55E;--amber:#F59E0B;--red:#EF4444}
+  *{box-sizing:border-box;margin:0}
+  body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,sans-serif;line-height:1.45;-webkit-font-smoothing:antialiased;padding:16px 14px 90px}
+  main{max-width:560px;margin:0 auto}
+  header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:12px}
+  h1{font-size:19px}
+  #van{font-size:12.5px;color:var(--dim);text-align:right}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:10px}
+  button{width:100%;border:0;border-radius:12px;font:inherit;font-weight:700;font-size:16px;padding:14px;margin-top:10px;cursor:pointer;color:#06210f;background:var(--green)}
+  button.second{background:var(--card2);color:var(--text);border:1px solid var(--border);font-weight:600}
+  button:disabled{opacity:.4;cursor:default}
+  #status{font-size:14.5px;color:var(--dim);min-height:22px}
+  #status.ok{color:var(--green)}#status.bad{color:var(--red)}
+  .note{font-size:12.5px;color:var(--mute);margin-top:8px}
+  .warn{border-color:var(--amber);color:var(--amber);font-size:14px}
+  /* regeneration banner */
+  #regen{border-radius:16px;padding:18px 14px;text-align:center;margin-bottom:12px;background:var(--card);border:1px solid var(--border)}
+  #regen b{display:block;font-size:20px}
+  #regen span{display:block;font-size:13.5px;color:var(--dim);margin-top:2px}
+  #regen.on{background:var(--amber);border-color:var(--amber);color:#201400;animation:pulse 1.6s ease-in-out infinite}
+  #regen.on span{color:#3a2600}
+  #regen.done{border-color:var(--green)}#regen.done b{color:var(--green)}
+  @keyframes pulse{50%{filter:brightness(1.18)}}
+  @media (prefers-reduced-motion:reduce){#regen.on{animation:none}}
+  /* tiles */
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tile{background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:11px 12px}
+  .tile small{display:block;font-size:12px;color:var(--dim)}
+  .tile b{font-size:24px;font-variant-numeric:tabular-nums}
+  .tile b i{font-style:normal;font-size:13px;color:var(--dim);font-weight:500;margin-left:3px}
+  .tile.hot b{color:var(--amber)}
+  .tile em{font-style:normal;font-size:10.5px;color:var(--amber);border:1px solid var(--amber);border-radius:6px;padding:0 4px;margin-left:4px;vertical-align:middle}
+  /* faults */
+  .fault{border-top:1px solid var(--border);padding:11px 0}
+  .fault:first-child{border-top:0;padding-top:0}
+  .fault .code{font-weight:700;font-variant-numeric:tabular-nums}
+  .fault .tag{font-size:11.5px;border-radius:6px;padding:1px 6px;margin-left:6px;background:var(--card2);color:var(--dim);border:1px solid var(--border)}
+  .fault .tag.stored{color:var(--red);border-color:var(--red)}
+  .fault p{font-size:14px;margin-top:3px}
+  .fault p.do{color:var(--dim)}
+  /* tabs */
+  nav{position:fixed;left:0;right:0;bottom:0;background:#0d131b;border-top:1px solid var(--border);display:flex;padding:6px max(10px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom))}
+  nav button{margin:0;background:none;color:var(--dim);font-size:13.5px;font-weight:600;padding:10px 4px;border-radius:10px}
+  nav button.on{color:var(--text);background:var(--card2)}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Vito / V-Class</h1><div id="van">Not connected</div></header>
+
+  <div class="card warn" id="nobt" hidden>This app needs Chrome on an Android phone (or Chrome on a computer). It does not work on iPhone or in other browsers.</div>
+
+  <section id="pConnect">
+    <div class="card">
+      <h2>Adapter</h2>
+      <div id="status">Not connected.</div>
+      <button id="connect">Connect OBD adapter</button>
+      <button id="connect3" class="second">Connect a Bluetooth 3.0 adapter</button>
+      <button id="demo" class="second">See a demo (no van needed)</button>
+      <p class="note">Ignition on or engine running. Vgate adapters show as "IOS-Vlink" in the first list. This app only reads from the van. It changes and clears nothing.</p>
+    </div>
+  </section>
+
+  <section id="pDrive" hidden>
+    <div id="regen"><b>Starting…</b><span></span></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="card" style="margin-top:12px">
+      <h2>Drive record</h2>
+      <div id="recInfo" class="note" style="margin-top:0">Nothing recorded yet.</div>
+      <button id="share" class="second">Send drive record</button>
+    </div>
+    <p class="note" id="profileNote"></p>
+  </section>
+
+  <section id="pFaults" hidden>
+    <div class="card">
+      <h2>Fault codes</h2>
+      <div id="faultList"><p class="note" style="margin-top:0">Press the button to read the fault codes.</p></div>
+      <button id="readFaults">Read fault codes</button>
+      <p class="note">Codes are only read here, never cleared.</p>
+    </div>
+  </section>
+</main>
+
+<nav id="tabs" hidden>
+  <button data-p="pDrive" class="on">Drive</button>
+  <button data-p="pFaults">Faults</button>
+</nav>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const full = (s) => `0000${s}-0000-1000-8000-00805f9b34fb`;
+  const SERVICES = [full('18f0'), 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', full('fff0'), full('ffe0'), full('ffe5'), full('ae30'),
+    '49535343-fe7d-4ae5-8fa9-9fafd205e455', '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
+  const SPP = '00001101-0000-1000-8000-00805f9b34fb';
+  const TROUBLE = /CAN ERROR|BUS ERROR|BUS BUSY|BUS INIT|FB ERROR|LV RESET|UNABLE TO CONNECT|ACT ALERT/;
+  /* Everything sent to the van is a read request: standard reads (01, 03, 07, 09), read one value (22), read stored codes (19 02). */
+  const READ_ONLY = /^(01[0-9A-F]{2}|03|07|09[0-9A-F]{2}|22[0-9A-F]{4}|1902[0-9A-F]{2})$/;
+  const hx = (n, w) => n.toString(16).toUpperCase().padStart(w, '0');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  if (!navigator.bluetooth) $('connect').disabled = true;
+  if (!navigator.serial) $('connect3').disabled = true;
+  if (!navigator.bluetooth && !navigator.serial) $('nobt').hidden = false;
+
+  // ---- adapter -----------------------------------------------------------
+  let link = null, device = null, buffer = '', waiter = null, name = '', header = '';
+  let queue = Promise.resolve(); // one request at a time, whoever asks
+  const status = (t, cls) => { $('status').textContent = t; $('status').className = cls || ''; };
+  function feed(text) { buffer += text; if (buffer.includes('>') && waiter) { const w = waiter; waiter = null; w(); } }
+  async function cmd(c, timeoutMs = 4000) {
+    if (!link || !link.up()) throw new Error('The adapter disconnected.');
+    if (!/^AT/.test(c) && !READ_ONLY.test(c)) throw new Error(`Not a read request, not sent: ${c}`);
+    buffer = '';
+    const done = new Promise((resolve) => { waiter = resolve; });
+    await link.write(new TextEncoder().encode(c + '\r'));
+    await Promise.race([done, sleep(timeoutMs)]);
+    waiter = null;
+    return buffer.replace(/>/g, '').split(/[\r\n]+/).map((s) => s.trim()).filter(Boolean).join(' ') || 'NO ANSWER';
+  }
+  async function send(c, timeoutMs) {
+    const a = await cmd(c, timeoutMs);
+    if (TROUBLE.test(a)) throw new Error(`The adapter reported "${a}".`);
+    return a;
+  }
+  /** each unit's answer, put back together from the frames: { '7E0': '62202713FC', ... } */
+  function replies(answer) {
+    const per = {};
+    for (const t of answer.split(/\s+/)) {
+      const m = t.match(/^(7E[89A-F])([0-9A-F]{4,})$/);
+      if (!m) continue;
+      const unit = hx(parseInt(m[1], 16) - 8, 3), d = m[2], pci = parseInt(d.slice(0, 2), 16);
+      if (pci >> 4 === 0) { const one = d.slice(2, 2 + (pci & 15) * 2); if (!per[unit] || per[unit].done || /^7F..78/.test(per[unit].hex)) per[unit] = { hex: one, done: true }; }
+      else if (pci >> 4 === 1) per[unit] = { hex: d.slice(4), need: (((pci & 15) << 8) | parseInt(d.slice(2, 4), 16)) * 2 };
+      else if (pci >> 4 === 2 && per[unit] && per[unit].need) per[unit].hex += d.slice(2);
+    }
+    const out = {};
+    for (const u of Object.keys(per)) out[u] = per[u].need ? per[u].hex.slice(0, per[u].need) : per[u].hex;
+    return out;
+  }
+  function ask(unit, req, timeoutMs) {
+    const job = queue.then(async () => {
+      if (header !== unit) { await send(`ATSH${unit}`); header = unit; }
+      const raw = await send(req, timeoutMs);
+      const all = replies(raw);
+      return { raw, all, hex: all[unit] || '' };
+    });
+    queue = job.catch(() => {});
+    return job;
+  }
+  const bytesOf = (hex) => { const b = []; for (let i = 0; i + 1 < hex.length; i += 2) b.push(parseInt(hex.slice(i, i + 2), 16)); return b; };
+  const textOf = (hex) => bytesOf(hex).map((c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : '')).join('').trim();
+
+  $('connect').onclick = async () => {
+    try {
+      beepReady();
+      status('Choose your adapter in the list…');
+      device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
+      name = device.name || 'OBD adapter';
+      status(`Connecting to ${name}…`);
+      device.addEventListener('gattserverdisconnected', lost);
+      const server = await device.gatt.connect();
+      let notify = null, wr = null;
+      for (const u of SERVICES) {
+        let service; try { service = await server.getPrimaryService(u); } catch { continue; }
+        const chars = await service.getCharacteristics();
+        const n = chars.find((c) => c.properties.notify || c.properties.indicate);
+        const o = chars.find((c) => c.properties.writeWithoutResponse || c.properties.write);
+        if (n && o) { notify = n; wr = o; break; }
+      }
+      if (!notify || !wr) throw new Error('This adapter is not supported here (it may be a Bluetooth 3.0 adapter).');
+      notify.addEventListener('characteristicvaluechanged', (e) => feed(new TextDecoder().decode(e.target.value)));
+      await notify.startNotifications();
+      const dev = device, out = wr;
+      link = {
+        up: () => dev.gatt.connected,
+        async write(bytes) { for (let i = 0; i < bytes.length; i += 20) { const part = bytes.slice(i, i + 20); if (out.properties.writeWithoutResponse) await out.writeValueWithoutResponse(part); else await out.writeValueWithResponse(part); } },
+      };
+      await ready();
+    } catch (e) { status(e && e.name === 'NotFoundError' ? 'No adapter chosen.' : `Could not connect: ${e.message || e}`, 'bad'); }
+  };
+  $('connect3').onclick = async () => {
+    try {
+      beepReady();
+      status('Choose your adapter in the list…');
+      const port = await navigator.serial.requestPort({ filters: [{ bluetoothServiceClassId: SPP }] });
+      name = 'Bluetooth 3.0 adapter';
+      status('Connecting…');
+      await port.open({ baudRate: 38400 });
+      let open = true;
+      const writer = port.writable.getWriter();
+      (async () => {
+        const reader = port.readable.getReader(); const dec = new TextDecoder();
+        try { for (;;) { const { value, done } = await reader.read(); if (done) break; if (value) feed(dec.decode(value, { stream: true })); } } catch {}
+        open = false; lost();
+      })();
+      link = { up: () => open, write: (bytes) => writer.write(bytes) };
+      await ready();
+    } catch (e) { status(e && e.name === 'NotFoundError' ? 'No adapter chosen. Pair it in the phone\'s Bluetooth settings first.' : `Could not connect: ${e.message || e}`, 'bad'); }
+  };
+  // Demo: a made-up van that answers like the 2.1 diesel and starts a regeneration every minute, to show the screens.
+  $('demo').onclick = async () => {
+    beepReady();
+    name = 'demo van'; let h = '7DF'; const t0 = Date.now();
+    const asc = (x) => [...x].map((c) => hx(c.charCodeAt(0), 2)).join('');
+    const kel = (c) => hx(Math.round((c + 273.15) * 10), 4);
+    const frame = (hex) => { const n = hex.length / 2; if (n <= 7) return '7E8' + hx(n, 2) + hex; const out = ['7E81' + hx(n, 3) + hex.slice(0, 12)]; for (let i = 12, q = 1; i < hex.length; i += 14) out.push('7E82' + hx(q++ & 15, 1) + hex.slice(i, i + 14)); return out.join('\r'); };
+    const answer = (c) => {
+      if (c.startsWith('AT')) { if (c.startsWith('ATSH')) h = c.slice(4); return 'OK'; }
+      const sec = (Date.now() - t0) / 1000, hot = sec % 60 > 25 && sec % 60 < 50, wob = Math.sin(sec / 3) * 12;
+      const v = { '0100': '410098180001', '010C': '410C' + hx(Math.round((1900 + wob * 10) * 4), 4), '010D': '410D5F', '0105': '41057F', '0902': '490201' + asc('WDF44770300000000'), '03': '43010101', '07': '4700',
+        '221000': '621000' + asc('CR41-651 DEMO'), '222027': '622027' + kel(hot ? 635 + wob : 390 + wob), '222001': '622001' + kel(hot ? 555 + wob : 240 + wob), '222014': '622014' + hx(Math.round(18 + wob / 3), 4),
+        '222020': '622020' + kel(88), '222013': '622013' + kel(92), '222010': '622010' + hx(Math.round(1350 + wob * 8), 4), '222019': '622019' + hx(Math.round(9000 + wob * 100), 4), '222039': '622039' + hx(14300, 4), '224050': '624050' + hx(Math.round(22700 + sec * 26), 8),
+        '19020D': '5902FF0101FA68242F976C' }[c];
+      return v ? frame(v) : (c.startsWith('22') ? frame('7F2231') : 'NO DATA');
+    };
+    link = { up: () => true, write: async (bytes) => { const c = new TextDecoder().decode(bytes).trim(); setTimeout(() => feed(answer(c) + '\r\r>'), 15); } };
+    try { await ready(); $('van').textContent += ' · DEMO'; } catch (e) { status(`${e.message || e}`, 'bad'); }
+  };
+  function lost() {
+    running = false;
+    status('The adapter disconnected. Connect again.', 'bad');
+    $('van').textContent = 'Not connected';
+    $('tabs').hidden = true; $('pDrive').hidden = true; $('pFaults').hidden = true; $('pConnect').hidden = false;
+    if (waiter) { const w = waiter; waiter = null; w(); }
+  }
+
+  // ---- which van ---------------------------------------------------------
+  const K = (i) => (x) => x[i] / 10 - 273.15;             // tenths of a kelvin
+  const u16 = (b) => b[0] * 256 + b[1];
+  const u32 = (b) => ((b[0] * 256 + b[1]) * 256 + b[2]) * 256 + b[3];
+  /*
+   * What is known about each engine unit. Values marked test are the best reading of the first scans
+   * and are not confirmed yet. "regen" is how a running regeneration is recognised on that engine.
+   */
+  const PROFILES = {
+    om651: {
+      label: '2.1 diesel (OM651)',
+      match: (sw) => /651/.test(sw) && /CR4/.test(sw),
+      values: [
+        { key: 'exh1', id: '2027', name: 'Exhaust temperature 1', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 550 },
+        { key: 'exh2', id: '2001', name: 'Exhaust temperature 2', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 480 },
+        { key: 'dpfp', id: '2014', name: 'DPF pressure', unit: 'mbar', f: (b) => u16(b), test: true },
+        { key: 'cool', id: '2020', name: 'Coolant', unit: '°C', f: (b) => u16(b) / 10 - 273.15 },
+        { key: 'oil', id: '2013', name: 'Oil', unit: '°C', f: (b) => u16(b) / 10 - 273.15 },
+        { key: 'boost', id: '2010', name: 'Boost pressure', unit: 'bar', f: (b) => u16(b) / 1000, d: 2 },
+        { key: 'rail', id: '2019', name: 'Fuel pressure', unit: 'bar', f: (b) => u16(b) / 10 },
+        { key: 'batt', id: '2039', name: 'Battery', unit: 'V', f: (b) => u16(b) / 1000, d: 1 },
+        { key: 'since', id: '4050', name: 'Since last event', unit: 'km', f: (b) => u32(b) / 1000, d: 1, test: true, slow: true },
+      ],
+      // a regeneration heats the exhaust far above anything normal driving reaches
+      regen: (v) => (v.exh2 != null && v.exh2 >= 480) || (v.exh1 != null && v.exh1 >= 600) ? true : (v.exh1 == null && v.exh2 == null ? null : false),
+      note: 'Regeneration is recognised from exhaust temperature on this engine. This is a test version: the alert has not yet been checked against a real regeneration.',
+    },
+    generic: {
+      label: 'engine not in the app yet',
+      match: () => true,
+      values: [],
+      regen: () => null,
+      note: 'This engine is not in the app yet, so only standard values are shown and there is no regeneration alert. Fault codes work.',
+    },
+  };
+  const STD = [
+    { key: 'rpm', p: '0C', name: 'Engine speed', unit: 'rpm', f: (b) => u16(b) / 4 },
+    { key: 'speed', p: '0D', name: 'Speed', unit: 'km/h', f: (b) => b[0] },
+    { key: 'coolS', p: '05', name: 'Coolant', unit: '°C', f: (b) => b[0] - 40 },
+  ];
+  let profile = PROFILES.generic, engine = '7E0', vanText = '';
+  void K;
+
+  async function ready() {
+    await send('ATZ', 8000);
+    for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH1', 'ATAT1', 'ATSP0']) await send(c);
+    header = '';
+    status('Looking at the van…');
+    const first = await ask('7DF', '0100', 15000);
+    const found = Object.keys(first.all).filter((u) => first.all[u].startsWith('4100')).sort();
+    if (!found.length) throw new Error('The van did not answer. Is the ignition on?');
+    engine = found.includes('7E0') ? '7E0' : found[0];
+    units = found;
+    const v = await ask('7DF', '0902', 6000);
+    const vin = Object.values(v.all).map((h) => (h.startsWith('4902') ? textOf(h.slice(6)) : '')).find((s) => s.length >= 11) || '';
+    const sw = textOf((await ask(engine, '221000', 4000)).hex.slice(6));
+    profile = Object.values(PROFILES).find((p) => p.match(sw));
+    vanText = `${/^.{3}447/.test(vin) ? 'Vito / V-Class' : 'Van'} · ${profile.label}`;
+    record.van = `${vin.slice(0, 11)} ${sw.slice(0, 40)}`;
+    $('van').textContent = vanText;
+    $('profileNote').textContent = profile.note;
+    status(`Connected to ${name}.`, 'ok');
+    $('pConnect').hidden = true; $('tabs').hidden = false; show('pDrive');
+    try { lock = await navigator.wakeLock.request('screen'); } catch {}
+    loop();
+  }
+  let lock = null, units = ['7E0'];
+  document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && running) { try { lock = await navigator.wakeLock.request('screen'); } catch {} } });
+
+  // ---- tabs --------------------------------------------------------------
+  function show(p) {
+    for (const s of ['pDrive', 'pFaults']) $(s).hidden = s !== p;
+    for (const b of $('tabs').children) b.className = b.dataset.p === p ? 'on' : '';
+  }
+  for (const b of $('tabs').children) b.onclick = () => show(b.dataset.p);
+
+  // ---- sound -------------------------------------------------------------
+  let audio = null;
+  function beepReady() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
+  function beep(times) {
+    if (!audio) return;
+    try {
+      for (let i = 0; i < times; i++) {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
+        const t = audio.currentTime + i * 0.35;
+        g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        o.start(t); o.stop(t + 0.3);
+      }
+    } catch {}
+  }
+
+  // ---- drive screen ------------------------------------------------------
+  let running = false;
+  const now = {};
+  const record = { van: '', rows: [], regens: [] };
+  let regenOn = false, hotRounds = 0, coolRounds = 0, regenStart = 0, lastEnd = 0;
+  function fmt(x, d) { return x == null ? '–' : x.toFixed(d == null ? 0 : d); }
+  function draw() {
+    const tiles = [];
+    for (const d of profile.values) tiles.push(`<div class="tile${d.hot && now[d.key] != null && now[d.key] >= d.hot ? ' hot' : ''}"><small>${esc(d.name)}${d.test ? '<em>test</em>' : ''}</small><b>${fmt(now[d.key], d.d)}<i>${d.unit}</i></b></div>`);
+    for (const d of STD) if (now[d.key] != null && !(d.key === 'coolS' && now.cool != null)) tiles.push(`<div class="tile"><small>${esc(d.name)}</small><b>${fmt(now[d.key])}<i>${d.unit}</i></b></div>`);
+    $('tiles').innerHTML = tiles.join('');
+    const el = $('regen'), state = profile.regen(now);
+    if (regenOn) { el.className = 'on'; el.innerHTML = `<b>Regeneration running</b><span>Keep the engine on and keep driving. ${Math.max(1, Math.round((Date.now() - regenStart) / 60000))} min so far.</span>`; }
+    else if (lastEnd && Date.now() - lastEnd < 10 * 60000) { el.className = 'done'; el.innerHTML = '<b>Regeneration finished</b><span>Safe to switch off.</span>'; }
+    else if (state === null) { el.className = ''; el.innerHTML = '<b>No regeneration alert</b><span>Not available for this van yet.</span>'; }
+    else { el.className = ''; el.innerHTML = '<b>No regeneration running</b><span>Safe to switch off.</span>'; }
+    $('recInfo').textContent = `${record.rows.length} readings kept on this phone, ${record.regens.length} regeneration${record.regens.length === 1 ? '' : 's'} seen.`;
+  }
+  function judge() {
+    const state = profile.regen(now);
+    if (state === null) return;
+    if (state) { hotRounds++; coolRounds = 0; } else { coolRounds++; hotRounds = 0; }
+    // two hot readings in a row start the alert; it ends after the exhaust has stayed cooler for a while
+    if (!regenOn && hotRounds >= 2) { regenOn = true; regenStart = Date.now(); record.regens.push({ start: new Date().toISOString() }); beep(3); }
+    else if (regenOn && coolRounds >= 20) { regenOn = false; lastEnd = Date.now(); record.regens[record.regens.length - 1].end = new Date().toISOString(); beep(1); }
+  }
+  function keep() {
+    const row = [new Date().toTimeString().slice(0, 8)];
+    for (const d of [...STD, ...profile.values]) row.push(now[d.key] == null ? '' : +now[d.key].toFixed(d.d == null ? 0 : d.d));
+    row.push(regenOn ? 'R' : '');
+    record.rows.push(row.join(','));
+    if (record.rows.length > 6000) record.rows.splice(0, 1000);
+    try { localStorage.setItem('mb_record', JSON.stringify(record)); } catch {}
+  }
+  async function loop() {
+    if (running) return;
+    running = true;
+    let round = 0, missed = 0;
+    while (running && link && link.up()) {
+      try {
+        for (const d of STD) {
+          const a = (await ask(engine, `01${d.p}`, 2500)).hex;
+          if (a.startsWith(`41${d.p}`)) { now[d.key] = d.f(bytesOf(a.slice(4))); missed = 0; } else missed++;
+        }
+        for (const d of profile.values) {
+          if (d.slow && round % 10) continue;
+          const a = (await ask(engine, `22${d.id}`, 2500)).hex;
+          if (a.startsWith(`62${d.id}`)) now[d.key] = d.f(bytesOf(a.slice(6)));
+          await sleep(25);
+        }
+        judge(); draw();
+        if (round % 5 === 0) keep(); // about every ten seconds
+        round++;
+        if (missed > 30) { $('regen').innerHTML = '<b>The van stopped answering</b><span>Ignition off? Readings continue when it answers again.</span>'; $('regen').className = ''; await sleep(4000); }
+        await sleep(300);
+      } catch (e) { if (!link || !link.up()) break; await sleep(1500); }
+    }
+    running = false;
+  }
+  $('share').onclick = async () => {
+    const head = ['time', ...[...STD, ...profile.values].map((d) => d.key), 'regen'].join(',');
+    const text = [`Vito / V-Class drive record`, new Date().toISOString(), `Van: ${record.van}`, `Regenerations seen: ${JSON.stringify(record.regens)}`, '', head, ...record.rows].join('\n');
+    const file = new File([text], `van-drive-record-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.txt`, { type: 'text/plain' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Van drive record' });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); }
+    } catch {}
+  };
+
+  // ---- fault codes -------------------------------------------------------
+  /* code -> [what it is, what it means, what to check first]. Plain wording for a driver or owner. */
+  const FAULTS = {
+    P0087: ['Fuel pressure too low', 'The engine is not getting the fuel pressure it asks for.', 'Fuel filter, fuel level and leaks first; then the pressure sensor and pump.'],
+    P0088: ['Fuel pressure too high', 'Rail pressure is above what the engine asked for.', 'Pressure regulator and rail pressure sensor.'],
+    P0101: ['Air mass sensor reading out of range', 'The measured intake air does not match what the engine expects. The engine can run rich and make extra soot.', 'Air leaks and loose hoses after the sensor, the air filter, then the sensor itself. A stuck EGR valve can cause it too.'],
+    P0102: ['Air mass sensor signal too low', 'The sensor signal is lower than possible.', 'Sensor plug and wiring, then the sensor.'],
+    P0103: ['Air mass sensor signal too high', 'The sensor signal is higher than possible.', 'Sensor plug and wiring, then the sensor.'],
+    P0172: ['Mixture too rich', 'Too much fuel for the air going in. This makes more soot and loads the DPF faster.', 'Often follows an air mass sensor fault. Also boost leaks, EGR valve, leaking injector.'],
+    P0234: ['Turbo boost too high', 'Boost pressure went above the limit.', 'Turbo control (actuator, vanes), boost pressure sensor.'],
+    P0299: ['Turbo boost too low', 'The turbo is not reaching the boost the engine asks for. Usually felt as less power.', 'Boost hoses and intercooler for leaks, turbo actuator, EGR valve stuck open.'],
+    P0400: ['EGR flow fault', 'Exhaust gas recirculation is not flowing as commanded.', 'EGR valve and cooler for soot build-up.'],
+    P0401: ['EGR flow too low', 'Not enough exhaust gas is being recirculated.', 'EGR valve and cooler blocked with soot.'],
+    P0402: ['EGR flow too high', 'Too much exhaust gas is being recirculated.', 'EGR valve stuck open.'],
+    P0404: ['EGR valve out of range', 'The EGR valve is not reaching its commanded position.', 'EGR valve sticking from soot.'],
+    P2002: ['DPF efficiency too low', 'The filter is not holding back soot as it should.', 'A cracked or damaged filter, or a pressure sensor fault.'],
+    P242F: ['DPF blocked by ash', 'The engine unit calculates that the filter is restricted by ash. Ash cannot be burned off, so a regeneration does not help.', 'DPF pressure sensor and its hoses first. If they are fine, the filter needs cleaning or replacing.'],
+    P244A: ['DPF pressure difference too low', 'Less pressure across the filter than expected.', 'Pressure sensor hoses (split or off), a damaged filter.'],
+    P244B: ['DPF pressure difference too high', 'More pressure across the filter than expected. The filter is restricted.', 'Pressure sensor and hoses, then soot or ash load.'],
+    P2452: ['DPF pressure sensor circuit', 'Electrical fault at the DPF pressure sensor.', 'Sensor plug, wiring, then the sensor.'],
+    P2453: ['DPF pressure sensor reading out of range', 'The DPF pressure sensor reading is not plausible.', 'Sensor hoses blocked or split, then the sensor.'],
+    P2454: ['DPF pressure sensor signal too low', 'Electrical fault at the DPF pressure sensor.', 'Sensor plug, wiring, then the sensor.'],
+    P2455: ['DPF pressure sensor signal too high', 'Electrical fault at the DPF pressure sensor.', 'Sensor plug, wiring, then the sensor.'],
+    P2458: ['DPF regeneration takes too long', 'Regenerations are not finishing in the expected time.', 'Interrupted regenerations (engine switched off), exhaust temperature sensors.'],
+    P2459: ['DPF regenerates too often', 'The van regenerates more often than it should.', 'Short trips, DPF pressure sensor, anything making extra soot (air mass sensor, EGR, injectors).'],
+    P2463: ['DPF soot load too high', 'Too much soot in the filter. Soot can be burned off, unlike ash.', 'A long drive at steady speed lets it regenerate. If the light stays, the sensors and a workshop regeneration.'],
+    P20E8: ['AdBlue pressure too low', 'The AdBlue system is not building pressure.', 'AdBlue level and quality, pump, frozen or blocked lines.'],
+    P20EE: ['AdBlue catalyst efficiency too low', 'The SCR catalyst is not reducing NOx enough.', 'AdBlue quality, AdBlue injector, NOx sensors.'],
+    P2200: ['NOx sensor (before catalyst) circuit', 'Electrical fault at the first NOx sensor.', 'Sensor plug and wiring, then the sensor.'],
+    P2201: ['NOx sensor (before catalyst) out of range', 'The first NOx sensor reading is not plausible.', 'The NOx sensor is a common failure on these engines.'],
+    P229F: ['NOx sensor (after catalyst) out of range', 'The second NOx sensor reading is not plausible.', 'The NOx sensor is a common failure on these engines.'],
+    P0544: ['Exhaust temperature sensor 1 circuit', 'Electrical fault at an exhaust temperature sensor. Regeneration can be blocked while this is present.', 'Sensor plug and wiring, then the sensor.'],
+    P2031: ['Exhaust temperature sensor 2 circuit', 'Electrical fault at an exhaust temperature sensor. Regeneration can be blocked while this is present.', 'Sensor plug and wiring, then the sensor.'],
+    P0562: ['System voltage low', 'The engine unit saw low battery voltage.', 'Battery condition and charging.'],
+  };
+  const GROUPS = [
+    [/^P020[1-4]$/, ['Injector circuit', 'Electrical fault at one injector (the last digit is the cylinder).', 'Injector plug and wiring, then the injector.']],
+    [/^P067[0-4]$/, ['Glow plug fault', 'A glow plug or its control has a fault. Cold starts get harder, and regeneration can be affected.', 'Glow plugs and the glow control unit.']],
+    [/^P011[5-9]$/, ['Coolant temperature sensor', 'The coolant temperature signal is faulty or not plausible.', 'Sensor plug and wiring, thermostat stuck open.']],
+    [/^P019[0-4]$/, ['Fuel pressure sensor', 'The rail pressure sensor signal is faulty or not plausible.', 'Sensor plug and wiring, then the sensor.']],
+    [/^P054[5-6]$/, ['Exhaust temperature sensor 1 circuit', 'Electrical fault at an exhaust temperature sensor.', 'Sensor plug and wiring, then the sensor.']],
+    [/^P203[2-3]$/, ['Exhaust temperature sensor 2 circuit', 'Electrical fault at an exhaust temperature sensor.', 'Sensor plug and wiring, then the sensor.']],
+  ];
+  const dtc = (a, b) => 'PCBU'[a >> 6] + ((a >> 4) & 3) + hx(a & 15, 1) + hx(b, 2);
+  function explain(code) {
+    if (FAULTS[code]) return FAULTS[code];
+    for (const [re, t] of GROUPS) if (re.test(code)) return t;
+    return null;
+  }
+  $('readFaults').onclick = async () => {
+    const btn = $('readFaults');
+    btn.disabled = true; btn.textContent = 'Reading…';
+    try {
+      const got = {}; // code -> { stored, pending, detail }
+      const add = (code, k, detail) => { got[code] = got[code] || {}; got[code][k] = true; if (detail) got[code].detail = detail; };
+      for (const [mode, k] of [['03', 'stored'], ['07', 'pending']]) {
+        const r = await ask('7DF', mode, 6000);
+        const ok = (parseInt(mode, 16) + 0x40).toString(16).toUpperCase();
+        for (const u of Object.keys(r.all)) if (r.all[u].startsWith(ok)) { const b = bytesOf(r.all[u]).slice(2); for (let i = 0; i + 1 < b.length; i += 2) if (b[i] || b[i + 1]) add(dtc(b[i], b[i + 1]), k); }
+      }
+      // each unit's own list holds more than the standard one (for example DPF codes that do not light the engine lamp)
+      for (const unit of units) {
+        const a = (await ask(unit, '19020D', 8000)).hex;
+        if (!a.startsWith('5902')) continue;
+        const b = bytesOf(a).slice(3);
+        for (let i = 0; i + 3 < b.length; i += 4) { const st = b[i + 3]; add(dtc(b[i], b[i + 1]), st & 8 ? 'stored' : st & 4 ? 'pending' : 'old', hx(b[i + 2], 2)); }
+      }
+      const list = Object.keys(got).sort((x, y) => (got[y].stored ? 1 : 0) - (got[x].stored ? 1 : 0) || x.localeCompare(y));
+      $('faultList').innerHTML = list.length ? list.map((code) => {
+        const t = explain(code), g = got[code];
+        const tag = g.stored ? '<span class="tag stored">stored</span>' : g.pending ? '<span class="tag">pending</span>' : '<span class="tag">earlier</span>';
+        return `<div class="fault"><span class="code">${code}</span>${tag}` +
+          (t ? `<p><b>${esc(t[0])}.</b> ${esc(t[1])}</p><p class="do">Check first: ${esc(t[2])}</p>` : '<p>No description in the app yet for this code. Send it to us and we add it.</p>') + '</div>';
+      }).join('') : '<p style="color:var(--green);font-weight:600">No fault codes stored.</p>';
+      record.faults = list.join(' ');
+    } catch (e) {
+      $('faultList').innerHTML = `<p style="color:var(--red)">${esc(e.message || e)}</p>`;
+    }
+    btn.disabled = false; btn.textContent = 'Read fault codes again';
+  };
+
+  try { const old = JSON.parse(localStorage.getItem('mb_record') || 'null'); if (old && old.rows) { record.rows = old.rows; record.regens = old.regens || []; } } catch {}
+})();
+</script>
+</body>
+</html>
