@@ -75,6 +75,7 @@
     <button id="full" class="second">Full scan (about 4 minutes)</button>
     <button id="watch" class="second">Live values</button>
     <button id="find" class="second">Look for hidden units (about 3 minutes)</button>
+    <button id="t5" class="second">Forthing T5: battery unit read (about 2 minutes)</button>
     <button id="s7" class="second">Forthing S7: battery read (about 1 minute)</button>
     <button id="s7live" class="second">Forthing S7: live battery values</button>
     <button id="s7drive" class="second">Forthing S7: drive log (runs until Stop)</button>
@@ -90,7 +91,7 @@
       </div>
       <button id="adv" class="second">Read these blocks</button>
       <button id="sweep" class="second">Look through the whole unit (about 12 minutes)</button>
-      <p class="note">Only a unit that answers the car's standard question is read. About 2 minutes per block.</p>
+      <p class="note">Only a unit that answers the car's standard question, or gives its name when asked, is read. About 2 minutes per block.</p>
     </details>
   </div>
 
@@ -243,7 +244,7 @@
     $('actions').hidden = false;
   }
 
-  const BUTTONS = ['quick', 'full', 'watch', 'find', 'adv', 'sweep', 's7', 's7live', 's7drive'];
+  const BUTTONS = ['quick', 'full', 'watch', 'find', 't5', 'adv', 'sweep', 's7', 's7live', 's7drive'];
   async function run(label, body) {
     if (busy) return;
     busy = true; stopAsked = false;
@@ -287,8 +288,22 @@
     const after = [await send('03', 6000), await send('07', 6000)];
     lines.push('', `> 03  < ${after[0]}`, `> 07  < ${after[1]}`);
     const same = (a, b) => a.split(/\s+/).sort().join(' ') === b.split(/\s+/).sort().join(' ');
-    lines.push(same(after[0], before[0]) && same(after[1], before[1]) ? 'fault codes: unchanged' : 'fault codes: DIFFERENT from before the scan');
+    const real = (a, kind) => a.replace(/\s/g, '').includes(kind);
+    if (!real(after[0], '43') || !real(after[1], '47')) lines.push('fault codes: could not be read at the end (the adapter or the car stopped answering), so not compared');
+    else lines.push(same(after[0], before[0]) && same(after[1], before[1]) ? 'fault codes: unchanged' : 'fault codes: DIFFERENT from before the scan');
     if (stopAsked) lines.push('Stopped by the driver.');
+  }
+
+  /**
+   * A unit may be read when it answered the standard question, or when it gives its name (F197) when asked once.
+   * Some cars have units, the battery unit among them, that only answer the second way.
+   */
+  async function admit(unit, found) {
+    if (found.includes(unit)) return;
+    await send('ATH0'); await send(`ATSH${unit}`);
+    const a = await send('22F197', 3000);
+    lines.push(`unit ${unit} did not answer the standard question; asked for its name: ${hideSerial(a)}`);
+    if (!a.replace(/\s/g, '').includes('62F197')) throw new Error(`Unit ${unit} answered neither the standard question nor its name, so it is not read.`);
   }
 
   /** Reads a list of values from every unit that answered. A unit that refuses this kind of request is left alone. */
@@ -297,7 +312,7 @@
       status('Reading… keep this page open.');
       const first = await begin();
       const before = first.before;
-      if (onlyUnit && !first.found.includes(onlyUnit)) throw new Error(`Unit ${onlyUnit} did not answer the standard question, so it is not read.`);
+      if (onlyUnit) await admit(onlyUnit, first.found);
       const found = onlyUnit ? [onlyUnit] : first.found;
       const total = found.length * (IDENT.length + ids.length);
       let asked = 0;
@@ -348,6 +363,12 @@
   $('s7').onclick = () => {
     const ids = [...range(0x1E00, 0x1EFD), ...range(0xB070, 0xB0CF), ...range(0x0B00, 0x0B07), ...range(0xAD30, 0xAD45)];
     scan('Forthing S7 battery unit', ids, '7E2');
+  };
+  // Forthing T5 battery unit (7E2, "BMS", part SX5GEV-…): found by its name, it does not answer the standard question.
+  // Same maker as the S7's, so the same values are tried first. 1EFE (a serial number on the S7) is not asked.
+  $('t5').onclick = () => {
+    const ids = [...range(0x1E00, 0x1EFD), ...range(0xB070, 0xB0CF), ...range(0x0B00, 0x0B07), ...range(0xAD30, 0xAD45)];
+    scan('Forthing T5 battery unit', ids, '7E2');
   };
   $('s7live').onclick = () => {
     $('unit').value = '7E2';
@@ -521,7 +542,7 @@
     if (!ids.length) throw new Error('No values to read.');
     const { found, before } = await begin();
     const asked = $('unit').value.trim().toUpperCase();
-    if (asked && !found.includes(asked)) throw new Error(`Unit ${asked} did not answer the standard question, so it is not read.`);
+    if (asked) await admit(asked, found);
     const unit = asked || found[0];
     await send('ATH0'); await send(`ATSH${unit}`);
     lines.push('', `unit ${unit}: ${ids.join(' ')}`);
