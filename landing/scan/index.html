@@ -76,6 +76,7 @@
     <button id="watch" class="second">Live values</button>
     <button id="find" class="second">Look for hidden units (about 3 minutes)</button>
     <button id="t5" class="second">Forthing T5: battery unit read (about 2 minutes)</button>
+    <button id="t5live" class="second">Forthing T5: live battery values</button>
     <button id="s7" class="second">Forthing S7: battery read (about 1 minute)</button>
     <button id="s7live" class="second">Forthing S7: live battery values</button>
     <button id="s7drive" class="second">Forthing S7: drive log (runs until Stop)</button>
@@ -244,7 +245,7 @@
     $('actions').hidden = false;
   }
 
-  const BUTTONS = ['quick', 'full', 'watch', 'find', 't5', 'adv', 'sweep', 's7', 's7live', 's7drive'];
+  const BUTTONS = ['quick', 'full', 'watch', 'find', 't5', 't5live', 'adv', 'sweep', 's7', 's7live', 's7drive'];
   async function run(label, body) {
     if (busy) return;
     busy = true; stopAsked = false;
@@ -369,6 +370,13 @@
   $('t5').onclick = () => {
     const ids = [...range(0x1E00, 0x1EFD), ...range(0xB070, 0xB0CF), ...range(0x0B00, 0x0B07), ...range(0xAD30, 0xAD45)];
     scan('Forthing T5 battery unit', ids, '7E2');
+  };
+  // T5 battery unit, read at 90 % on the dashboard: 1E05 = 900 and 1EA1 = 90 (battery %), 1E00 = pack voltage x 0.1,
+  // 1E10-1E1E = 15 temperatures (raw - 40), 1E21-1E83 = 99 cells (mV), 1E91/1E92 = highest/lowest cell.
+  $('t5live').onclick = () => {
+    $('unit').value = '7E2';
+    $('ids').value = '1E05,1EA1,1E00,1E01,1E02,1E03,1E04,1E06,1E95,1E96,1E98,1EA0';
+    $('watch').click();
   };
   $('s7live').onclick = () => {
     $('unit').value = '7E2';
