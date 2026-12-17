@@ -226,7 +226,7 @@
     "No adapter chosen. Pair it in the phone's Bluetooth settings first.": 'Vmesnik ni izbran. Najprej ga seznanite v nastavitvah Bluetooth na telefonu.',
     'Looking at the van…': 'Pregledujem vozilo…', 'The adapter disconnected. Connect again.': 'Vmesnik se je odklopil. Povežite znova.', 'The adapter disconnected.': 'Vmesnik se je odklopil.',
     'The van did not answer. Is the ignition on?': 'Vozilo ne odgovarja. Je vžig vključen?', 'This adapter is not supported here (it may be a Bluetooth 3.0 adapter).': 'Ta vmesnik tukaj ni podprt (morda je vmesnik Bluetooth 3.0).',
-    '2.1 diesel (OM651)': '2.1 dizel (OM651)', '2.0 diesel (OM654)': '2.0 dizel (OM654)', 'AdBlue level': 'Nivo AdBlue', 'AdBlue tank level': 'Nivo v rezervoarju AdBlue', 'AdBlue low. Refill soon.': 'Nizek nivo AdBlue. Kmalu dolijte.', 'Fuel use, this drive': 'Poraba, ta vožnja', 'Fuel rate': 'Pretok goriva',
+    '2.1 diesel (OM651)': '2.1 dizel (OM651)', '2.0 diesel (OM654)': '2.0 dizel (OM654)', 'Battery voltage low with the engine running. Charging system.': 'Napetost akumulatorja je nizka pri delujočem motorju. Polnilni sistem.', 'Charging voltage too high. Alternator regulator.': 'Polnilna napetost je previsoka. Regulator alternatorja.', 'AdBlue level': 'Nivo AdBlue', 'AdBlue tank level': 'Nivo v rezervoarju AdBlue', 'AdBlue low. Refill soon.': 'Nizek nivo AdBlue. Kmalu dolijte.', 'Fuel use, this drive': 'Poraba, ta vožnja', 'Fuel rate': 'Pretok goriva',
     'Average fuel consumption since the app connected': 'Povprečna poraba goriva od povezave z aplikacijo', 'Engine fuel rate': 'Pretok goriva v motor', '250–450 at idle, up to 2,000 under load': '250–450 v prostem teku, do 2000 pod obremenitvijo', 'about 1.0 at idle, up to 3.2 under load': 'približno 1,0 v prostem teku, do 3,2 pod obremenitvijo', 'refill below 15': 'dolijte pod 15', '250–480 when warm, higher in regeneration': '250–480 pri ogretem motorju, višje med regeneracijo', 'powertrain': 'pogonski sklop',
     'Exhaust temperature is read from the AdBlue unit on this engine, and regeneration is recognised from it. This is a test version: the alert has not yet been checked against a real regeneration. This van does not give DPF pressure.': 'Pri tem motorju temperaturo izpuha beremo iz krmilnika AdBlue in po njej prepoznamo regeneracijo. To je testna različica: opozorilo še ni preverjeno ob resnični regeneraciji. To vozilo ne daje tlaka DPF.', 'engine not in the app yet': 'motor še ni v aplikaciji',
     'Regeneration is recognised from exhaust temperature on this engine. This is a test version: the alert has not yet been checked against a real regeneration.': 'Pri tem motorju regeneracijo prepoznamo po temperaturi izpuha. To je testna različica: opozorilo še ni preverjeno ob resnični regeneraciji.',
@@ -499,8 +499,8 @@
         { key: 'exh2', main: true, id: '2009', pro: 'Exhaust gas temperature, sensor 2', name: 'Exhaust temp 2', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 520, normal: '250–480 when warm, higher in regeneration', check: (v) => (v > 750 ? 'Exhaust very hot. Ease off and let it cool before switching off.' : null) },
         // standard values this van gives (scaling as the standard defines it); AdBlue level comes from the AdBlue unit
         { key: 'adblue', main: true, p: '85', from: '7E4', pro: 'AdBlue tank level', name: 'AdBlue level', unit: '%', f: (b) => b[5] / 2.55, slow: true, normal: 'refill below 15', check: (v) => (v < 10 ? 'AdBlue low. Refill soon.' : null) },
-        { key: 'rail', main: true, p: '6D', pro: 'Fuel rail pressure', name: 'Fuel pressure', unit: 'bar', f: (b) => (b[3] * 256 + b[4]) / 10, normal: '250–450 at idle, up to 2,000 under load' },
-        { key: 'boost', main: true, p: '70', pro: 'Boost pressure (absolute)', name: 'Boost pressure', unit: 'bar', f: (b) => (b[3] * 256 + b[4]) * 0.0003125, d: 2, normal: 'about 1.0 at idle, up to 3.2 under load' },
+        { key: 'rail', main: true, p: '6D', pro: 'Fuel rail pressure', name: 'Fuel pressure', unit: 'bar', f: (b) => (b[3] * 256 + b[4]) / 10, normal: '250–450 at idle, up to 2,000 under load', check: (v, c) => (v > 2300 ? 'Fuel pressure too high. Pressure regulator or sensor.' : c.idle && c.warm && v < 180 ? 'Low at idle. Fuel filter, fuel supply or pressure regulator.' : c.idle && c.warm && v > 600 ? 'High at idle. Pressure regulator or sensor.' : null) },
+        { key: 'boost', main: true, p: '70', pro: 'Boost pressure (absolute)', name: 'Boost pressure', unit: 'bar', f: (b) => (b[3] * 256 + b[4]) * 0.0003125, d: 2, normal: 'about 1.0 at idle, up to 3.2 under load', check: (v) => (v > 3.5 ? 'Boost too high. Turbo control fault.' : null) },
         { key: 'cons', main: true, derived: true, pro: 'Average fuel consumption since the app connected', name: 'Fuel use, this drive', unit: 'L/100 km', d: 1 },
         { key: 'fuel', p: '5E', pro: 'Engine fuel rate', name: 'Fuel rate', unit: 'L/h', f: (b) => u16(b) / 20, d: 1 },
       ],
@@ -518,13 +518,13 @@
   const STD = [
     { key: 'rpm', p: '0C', pro: 'Engine speed', name: 'Engine speed', unit: 'rpm', f: (b) => u16(b) / 4 },
     { key: 'speed', p: '0D', pro: 'Vehicle speed', name: 'Speed', unit: 'km/h', f: (b) => b[0] },
-    { key: 'coolS', p: '05', pro: 'Coolant temperature', name: 'Coolant', unit: '°C', f: (b) => b[0] - 40 },
+    { key: 'coolS', p: '05', pro: 'Coolant temperature', name: 'Coolant', unit: '°C', f: (b) => b[0] - 40, normal: '80–105 when warm', check: (v, c) => (v > 110 ? 'Coolant too hot. Stop when safe and let the engine cool.' : c.mins >= 20 && c.speed > 30 && v < 65 ? 'Engine is not warming up. The thermostat may be stuck open.' : null) },
     // asked less often; left out for a van that does not report them
     { key: 'load', p: '04', pro: 'Calculated engine load', name: 'Engine load', unit: '%', f: (b) => b[0] / 2.55, slow: true },
     { key: 'pedal', p: '49', pro: 'Accelerator pedal position', name: 'Accelerator pedal', unit: '%', f: (b) => b[0] / 2.55, slow: true },
-    { key: 'oilS', p: '5C', pro: 'Engine oil temperature', name: 'Oil', unit: '°C', f: (b) => b[0] - 40, slow: true, tile: true },
+    { key: 'oilS', p: '5C', pro: 'Engine oil temperature', name: 'Oil', unit: '°C', f: (b) => b[0] - 40, slow: true, tile: true, normal: '80–120 when warm', check: (v) => (v > 130 ? 'Oil too hot. Ease off and let it cool.' : null) },
     { key: 'outside', p: '46', pro: 'Ambient temperature', name: 'Outside temperature', unit: '°C', f: (b) => b[0] - 40, slow: true },
-    { key: 'volt', p: '42', pro: 'Control unit voltage', name: 'Unit voltage', unit: 'V', f: (b) => u16(b) / 1000, d: 1, slow: true },
+    { key: 'volt', p: '42', pro: 'Control unit voltage', name: 'Unit voltage', unit: 'V', f: (b) => u16(b) / 1000, d: 1, slow: true, check: (v, c) => (c.rpm > 400 && c.mins >= 1 && v < 11.8 ? 'Battery voltage low with the engine running. Charging system.' : v > 15.5 ? 'Charging voltage too high. Alternator regulator.' : null) },
   ];
   const DOUBLE = { coolS: 'cool', oilS: 'oil', volt: 'batt' }; // standard value not shown when the engine's own is there
   let profile = PROFILES.generic, engine = '7E0', vanText = '';
@@ -649,7 +649,7 @@
     const tiles = [];
     const bad = (d) => warn[d.key] && warn[d.key].on;
     for (const d of profile.values) if (d.main) tiles.push(`<div class="tile${bad(d) ? ' bad' : d.hot && now[d.key] != null && now[d.key] >= d.hot ? ' hot' : ''}"><small>${esc(d.name)}${d.test ? '<em>test</em>' : ''}</small><b>${fmt(now[d.key], d.d)}<i>${d.unit}</i></b></div>`);
-    for (const d of STD) if ((!d.slow || d.tile) && now[d.key] != null && !(DOUBLE[d.key] && now[DOUBLE[d.key]] != null)) tiles.push(`<div class="tile"><small>${esc(d.name)}</small><b>${fmt(now[d.key])}<i>${d.unit}</i></b></div>`);
+    for (const d of STD) if ((!d.slow || d.tile) && now[d.key] != null && !(DOUBLE[d.key] && now[DOUBLE[d.key]] != null)) tiles.push(`<div class="tile${bad(d) ? ' bad' : ''}"><small>${esc(d.name)}</small><b>${fmt(now[d.key])}<i>${d.unit}</i></b></div>`);
     $('tiles').innerHTML = tiles.join('');
     const hasChart = profile.values.some((d) => d.key === 'exh1');
     $('chartCard').hidden = !hasChart;
@@ -680,7 +680,9 @@
     const rpm = now.rpm || 0, speed = now.speed || 0, cool = now.cool != null ? now.cool : now.coolS;
     if (rpm > 400) { if (!runSince) runSince = Date.now(); } else runSince = 0;
     const c = { rpm, speed, warm: cool != null && cool >= 75, idle: rpm > 500 && rpm < 1000 && speed === 0, mins: runSince ? (Date.now() - runSince) / 60000 : 0 };
-    for (const d of profile.values) {
+    // every value on screen that has a normal range: the engine's own and the standard ones not doubled by them
+    const all = [...profile.values, ...STD.filter((d) => !(DOUBLE[d.key] && now[DOUBLE[d.key]] != null))];
+    for (const d of all) {
       if (!d.check || now[d.key] == null) continue;
       const w = warn[d.key] = warn[d.key] || { bad: 0, ok: 0, on: false };
       const msg = d.check(now[d.key], c);
@@ -689,7 +691,7 @@
       if (!w.on && w.bad >= 3) { w.on = true; sessionWarns++; beep(2); record.warnings.push({ time: new Date().toISOString(), value: d.name, reading: +now[d.key].toFixed(d.d == null ? 0 : d.d), unit: d.unit, message: msg }); }
       else if (w.on && w.ok >= 5) w.on = false;
     }
-    const on = profile.values.filter((d) => warn[d.key] && warn[d.key].on);
+    const on = all.filter((d) => warn[d.key] && warn[d.key].on && now[d.key] != null);
     $('warns').hidden = !on.length;
     $('warns').innerHTML = on.length ? `<h2>${on.length === 1 ? 'Warning' : 'Warnings'}</h2>` + on.map((d) => `<div><b>${esc(d.name)}: ${fmt(now[d.key], d.d)} ${d.unit}</b><span>${esc(warn[d.key].msg)}</span></div>`).join('') : '';
   }
@@ -762,7 +764,7 @@
     if (now.dpfp != null) add(!idle || !warm ? 'later' : now.dpfp <= 15 ? 'ok' : 'off', 'DPF pressure at idle', idle && warm ? `${val(now.dpfp, 0, 'mbar')}, normal under 15. ${now.dpfp > 25 ? 'Filter restricted, or sensor or hoses faulty.' : now.dpfp > 15 ? 'Raised.' : ''}` : 'Only checked at warm idle.');
     if (now.exh1 != null || now.exh2 != null) { const hot = Math.max(now.exh1 || 0, now.exh2 || 0); add(hot <= 700 ? 'ok' : 'off', 'Exhaust temperature', `${val(hot, 0, '°C')}${regenOn ? ', regeneration running.' : '.'}`); }
     if (now.batt != null) add(!runs ? 'later' : now.batt >= 13.2 && now.batt <= 15 ? 'ok' : 'off', 'Charging', runs ? `${val(now.batt, 1, 'V')}, normal 13.2–15.0 with the engine running.` : 'Only checked with the engine running.');
-    const active = profile.values.filter((d) => warn[d.key] && warn[d.key].on);
+    const active = [...profile.values, ...STD].filter((d) => warn[d.key] && warn[d.key].on && now[d.key] != null);
     add(active.length ? 'off' : 'ok', 'Warnings', active.length ? active.map((d) => d.name).join(', ') : 'None active.');
     add(lastFaults == null ? 'later' : lastFaults ? 'off' : 'ok', 'Fault codes', lastFaults == null ? 'Not read yet. Read them on the Faults tab.' : lastFaults ? `${lastFaults} stored or active.` : 'None stored.');
     if (!profile.values.length) add('later', 'Engine values', 'This engine is not in the app yet, so only a few values can be checked.');
