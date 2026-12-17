@@ -182,6 +182,11 @@ interface MakerWay {
   parse(answer: string): number | null;
   /** values read once per connection and shown raw in Diagnostics */
   check?: string[];
+  /**
+   * For a battery unit that does not answer the standard question itself: a unit of the same car that does,
+   * and the text its part number (22F187) must contain (as hex). Only then is the battery unit asked.
+   */
+  via?: { unit: string; answers: string; has: string };
 }
 /** A multi-frame answer ("013 0:62F187… 1:…") as one run of hex digits. */
 function hexOf(answer: string): string {
@@ -192,10 +197,24 @@ function hexOf(answer: string): string {
     .join('');
 }
 const MAKER_WAYS: MakerWay[] = [
-  // None in the released app for now. Forthing T5 EV (controller 7E3, part "T5EV-…", identify 22F187 has 54354556):
-  // value 0201 read 9 at 28–29 % on the dashboard and 95 at 63 % (0240: 10 and 96), which fits (raw + 64) / 2.55,
-  // but that is two readings and not confirmed by the tester, so it is left out until it is.
-  // Tried before and wrong: 0184 (accelerator pedal), 0102, 0242, 0185 (do not move).
+  // Forthing T5 EV. Its battery unit (7E2, name "BMS", part "SX5GEV-2101100") does not answer the standard
+  // question; the drive controller (7E3, part "T5EV-2108220") does. The battery unit's value 1EA1 is the battery %
+  // as the dashboard shows it: read 90 at 90 % and 46 at 46 % (1E05 is the same in tenths: 900 and 475).
+  // Wrong and tried before, all in the drive controller: 0184 (accelerator pedal), 0102, 0242, 0185, 0201.
+  {
+    id: 'forthing-t5',
+    unit: '7E2',
+    answers: '7EA',
+    via: { unit: '7E3', answers: '7EB', has: '54354556' }, // "T5EV"
+    identify: { req: '22F197', has: '424D53' }, // "BMS"
+    req: '221EA1',
+    parse: (answer) => {
+      const m = answer.replace(/\s/g, '').match(/621EA1([0-9A-F]{2})/);
+      const v = m ? parseInt(m[1], 16) : null;
+      return v != null && v <= 100 ? v : null;
+    },
+    check: ['1E05', '1E00'],
+  },
 ];
 /** how this car is asked for its battery %: null = the standard value */
 let way: MakerWay | null = null;
@@ -223,15 +242,26 @@ async function askSoc(timeoutMs = 4000): Promise<number | null> {
 
 /**
  * The standard value gave nothing: is this one of the cars above? The unit
+ * (or, where the battery unit keeps silent to it, another unit of the car)
  * must have answered the standard question to all units, and name itself with
- * the expected part number, before the value is read from it.
+ * the expected text, before the value is read from it.
  */
 async function findMakerWay(): Promise<{ way: MakerWay; soc: number } | null> {
   const all = await cmd('0100', 8000);
   for (const w of MAKER_WAYS) {
-    if (!all.split(/\s+/).some((t) => t.startsWith(w.answers))) continue;
-    await cmd(`ATSH${w.unit}`);
+    const seen = (address: string) => all.split(/\s+/).some((t) => t.startsWith(address));
+    if (!seen(w.via ? w.via.answers : w.answers)) continue;
     await cmd('ATH0');
+    if (w.via) {
+      // the car is recognised by a unit that answered the standard question, before its battery unit is asked
+      await cmd(`ATSH${w.via.unit}`);
+      if (!hexOf(await cmd('22F187', 5000)).includes(w.via.has)) {
+        await cmd('ATH1');
+        await cmd('ATSH7DF');
+        continue;
+      }
+    }
+    await cmd(`ATSH${w.unit}`);
     const part = hexOf(await cmd(w.identify.req, 5000));
     const soc = part.includes(w.identify.has) ? w.parse(await cmd(w.req, 5000)) : null;
     if (soc != null) {
