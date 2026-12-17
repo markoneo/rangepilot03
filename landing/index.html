@@ -138,6 +138,18 @@
   .obd-grid .card li b{color:var(--text);font-weight:600}
   .obd-grid .card li.soon::before{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.55)}
   .cars-grid{grid-template-columns:1fr 1fr 1fr}
+  .why-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:40px}
+  .card.why h3{font-size:21px;margin-top:12px}
+  .card.why ul{list-style:none;margin-top:14px}
+  .card.why li{position:relative;padding-left:26px;color:var(--dim);font-size:15.5px;margin:11px 0}
+  .card.why li b{color:var(--text);font-weight:600}
+  .card.why li::before{content:"";position:absolute;left:0;top:5px;width:16px;height:16px;border-radius:50%}
+  .card.why.bad{border-color:rgba(239,68,68,.35);background:linear-gradient(180deg,rgba(239,68,68,.07),var(--card))}
+  .card.why.bad li::before{background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.5)}
+  .card.why.good{border-color:rgba(34,197,94,.4);background:linear-gradient(180deg,rgba(34,197,94,.08),var(--card))}
+  .card.why.good li::before{background:rgba(34,197,94,.16);border:1px solid rgba(34,197,94,.5)}
+  .card.why .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.3px;padding:4px 10px;border-radius:999px}
+  .tag.off2{background:rgba(239,68,68,.14);color:#f87171;border:1px solid rgba(239,68,68,.45)}
   .card.car h3{font-size:22px;margin-top:12px}
   .card.car{overflow:hidden}
   .card.car .shot{position:relative;margin:-24px -24px 18px;aspect-ratio:16/9;background:#0b0f17}
@@ -168,7 +180,7 @@
     .phone.p2{width:196px;left:50%;margin-left:-98px}
     .phone.p1{left:0;top:48px}
     .phone.p3{right:0;top:60px}
-    .grid,.steps,.obd-grid{grid-template-columns:1fr}
+    .grid,.steps,.obd-grid,.why-grid{grid-template-columns:1fr}
     .band .wrap{grid-template-columns:repeat(2,1fr)}
     .navlinks .hide-m{display:none}
     section{padding:64px 0}
@@ -227,7 +239,34 @@
   </div>
 </div>
 
-<section id="features">
+<section id="why">
+  <div class="wrap">
+    <h2>The range on the dashboard is not the range you get</h2>
+    <p class="sub">The Forthing S7 and T5 show a range that assumes gentle driving in mild weather. Drive faster or on a cold day, and the real distance can be as much as <b style="color:var(--text)">50% shorter</b>.</p>
+    <div class="why-grid">
+      <div class="card why bad">
+        <span class="tag off2">The problem</span>
+        <h3>A number you can't plan on</h3>
+        <ul>
+          <li>On the motorway the car uses far more energy than its estimate assumes.</li>
+          <li>In the cold the battery gives less, and heating takes its share.</li>
+          <li>The range on the dashboard falls faster than the kilometres you drive. You find out on the road.</li>
+        </ul>
+      </div>
+      <div class="card why good">
+        <span class="tag ok">The answer</span>
+        <h3>Range Pilot shows the distance you will really drive</h3>
+        <ul>
+          <li>Reads the <b>real battery %</b> straight from the car.</li>
+          <li>Learns <b>your consumption</b> at your speed and in today's weather.</li>
+          <li>Tells you how far you can go, and whether you reach your destination with a <b>safe reserve</b>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features" style="padding-top:0">
   <div class="wrap">
     <h2>Everything you need between two charges</h2>
     <p class="sub">Range Pilot sits next to your car's own estimate and gives you the number you can actually trust.</p>
