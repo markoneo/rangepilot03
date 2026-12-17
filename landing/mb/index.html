@@ -541,6 +541,15 @@
   }
   const std = (p, timeoutMs) => stdOf(engine, p, timeoutMs);
 
+  /**
+   * A van asked the general way has several units answering each question. The adapter's self-adjusting wait can
+   * then shrink until the engine unit's answer comes too late, so it is given a fixed wait instead (100 ms).
+   */
+  async function tune() {
+    if (stdDirect) return;
+    await send('ATAT0'); await send('ATST19');
+  }
+
   async function ready() {
     await send('ATZ', 8000);
     for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH1', 'ATAT1', 'ATSP0']) await send(c);
@@ -556,6 +565,8 @@
     const vin = Object.values(v.all).map((h) => (h.startsWith('4902') ? textOf(h.slice(6)) : '')).find((s) => s.length >= 11) || '';
     stdDirect = true;
     if (!(await std('0C', 3000)).startsWith('410C')) { stdDirect = false; if (!(await std('0C', 3000)).startsWith('410C')) stdDirect = true; }
+    await tune();
+    lastAnswer = Date.now();
     let sw = textOf((await ask(engine, '221000', 4000)).hex.slice(6));
     profile = Object.values(PROFILES).find((p) => !p.unit && p.match(sw));
     // an engine unit that tells nothing about itself: some vans give their values through another unit
@@ -610,7 +621,10 @@
   let sessionRegens = 0, sessionWarns = 0;
   let regenOn = false, hotRounds = 0, coolRounds = 0, regenStart = 0, lastEnd = 0;
   function fmt(x, d) { return x == null ? '–' : x.toFixed(d == null ? 0 : d); }
-  function note(key, v) { now[key] = v; const st = stats[key]; if (!st) stats[key] = { min: v, max: v }; else { if (v < st.min) st.min = v; if (v > st.max) st.max = v; } }
+  const seen = {}; let lastAnswer = 0;
+  /** a reading that is still fresh: one not renewed for a while is not shown as if it were current */
+  const live = (d) => (seen[d.key] && Date.now() - seen[d.key] < (d.slow ? 120000 : 25000) ? now[d.key] : null);
+  function note(key, v) { now[key] = v; seen[key] = lastAnswer = Date.now(); const st = stats[key]; if (!st) stats[key] = { min: v, max: v }; else { if (v < st.min) st.min = v; if (v > st.max) st.max = v; } }
   const stats = {}, history = [], dead = {};
   const shown = () => [...profile.values, ...STD.filter((d) => now[d.key] != null && !(DOUBLE[d.key] && now[DOUBLE[d.key]] != null))];
   const CHARTS = [
@@ -648,8 +662,8 @@
   function draw() {
     const tiles = [];
     const bad = (d) => warn[d.key] && warn[d.key].on;
-    for (const d of profile.values) if (d.main) tiles.push(`<div class="tile${bad(d) ? ' bad' : d.hot && now[d.key] != null && now[d.key] >= d.hot ? ' hot' : ''}"><small>${esc(d.name)}${d.test ? '<em>test</em>' : ''}</small><b>${fmt(now[d.key], d.d)}<i>${d.unit}</i></b></div>`);
-    for (const d of STD) if ((!d.slow || d.tile) && now[d.key] != null && !(DOUBLE[d.key] && now[DOUBLE[d.key]] != null)) tiles.push(`<div class="tile${bad(d) ? ' bad' : ''}"><small>${esc(d.name)}</small><b>${fmt(now[d.key])}<i>${d.unit}</i></b></div>`);
+    for (const d of profile.values) if (d.main) tiles.push(`<div class="tile${bad(d) ? ' bad' : d.hot && now[d.key] != null && now[d.key] >= d.hot ? ' hot' : ''}"><small>${esc(d.name)}${d.test ? '<em>test</em>' : ''}</small><b>${fmt(live(d), d.d)}<i>${d.unit}</i></b></div>`);
+    for (const d of STD) if ((!d.slow || d.tile) && now[d.key] != null && !(DOUBLE[d.key] && now[DOUBLE[d.key]] != null)) tiles.push(`<div class="tile${bad(d) ? ' bad' : ''}"><small>${esc(d.name)}</small><b>${fmt(live(d))}<i>${d.unit}</i></b></div>`);
     $('tiles').innerHTML = tiles.join('');
     const hasChart = profile.values.some((d) => d.key === 'exh1');
     $('chartCard').hidden = !hasChart;
@@ -740,7 +754,9 @@
         judge(); watch(); draw();
         if (round % 5 === 0) keep(); // about every ten seconds
         round++;
-        if (missed > 30) { $('regen').innerHTML = '<b>The van stopped answering</b><span>Ignition off? Readings continue when it answers again.</span>'; $('regen').className = ''; await sleep(4000); }
+        // the standard values stopped while the adapter still answers: start the adapter's settings afresh
+        if (missed >= 9 && missed % 9 === 0) { try { header = ''; await tune(); } catch {} }
+        if (Date.now() - lastAnswer > 20000) { $('regen').innerHTML = '<b>The van stopped answering</b><span>Ignition off? Readings continue when it answers again.</span>'; $('regen').className = ''; await sleep(4000); }
         await sleep(300);
       } catch (e) { if (!link || !link.up()) break; await sleep(1500); }
     }
