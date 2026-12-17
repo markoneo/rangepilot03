@@ -491,6 +491,7 @@
     om654: {
       label: '2.0 diesel (OM654)',
       unit: '7E4',
+      mark: 560,
       match: (sw) => /654/.test(sw),
       values: [
         { key: 'exh1', main: true, id: '2000', pro: 'Exhaust gas temperature, sensor 1', name: 'Exhaust temp 1', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 520, normal: '250–480 when warm, higher in regeneration', check: (v) => (v > 750 ? 'Exhaust very hot. Ease off and let it cool before switching off.' : null) },
@@ -522,6 +523,16 @@
   let profile = PROFILES.generic, engine = '7E0', vanText = '';
   void K;
 
+  /**
+   * A standard value from the engine unit. Most vans answer when the engine unit is asked by its own address;
+   * the V-Class 2.0 answers only when the question goes to all units, so that way is used when the first fails.
+   */
+  let stdDirect = true;
+  async function std(p, timeoutMs) {
+    const r = await ask(stdDirect ? engine : '7DF', `01${p}`, timeoutMs);
+    return r.all[engine] || '';
+  }
+
   async function ready() {
     await send('ATZ', 8000);
     for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH1', 'ATAT1', 'ATSP0']) await send(c);
@@ -535,6 +546,8 @@
     const v = await ask('7DF', '0902', 6000);
     vinFull = '';
     const vin = Object.values(v.all).map((h) => (h.startsWith('4902') ? textOf(h.slice(6)) : '')).find((s) => s.length >= 11) || '';
+    stdDirect = true;
+    if (!(await std('0C', 3000)).startsWith('410C')) { stdDirect = false; if (!(await std('0C', 3000)).startsWith('410C')) stdDirect = true; }
     let sw = textOf((await ask(engine, '221000', 4000)).hex.slice(6));
     profile = Object.values(PROFILES).find((p) => !p.unit && p.match(sw));
     // an engine unit that tells nothing about itself: some vans give their values through another unit
@@ -549,6 +562,7 @@
     { let h = 7; for (const ch of vin) h = (h * 31 + ch.charCodeAt(0)) >>> 0; vanKey = `mb_faults_${h.toString(36)}`; } // which van, without keeping its VIN
     $('van').textContent = vanText;
     $('profileNote').textContent = profile.note;
+    chips();
     status(`Connected to ${name}.`, 'ok');
     $('pConnect').hidden = true; $('tabs').hidden = false; show('pDrive');
     try { lock = await navigator.wakeLock.request('screen'); } catch {}
@@ -599,6 +613,13 @@
   ];
   let chartNow = CHARTS[0];
   $('chips').innerHTML = CHARTS.map((c) => `<button data-c="${c.id}"${c === chartNow ? ' class="on"' : ''}>${c.label}</button>`).join('');
+  /** only the graphs this van gives values for */
+  const chips = () => {
+    const keys = new Set(profile.values.map((d) => d.key));
+    CHARTS[0].mark = profile.mark || 600;
+    for (const b of $('chips').children) b.hidden = !CHARTS.find((c) => c.id === b.dataset.c).lines.some(([k]) => keys.has(k));
+    if (!chartNow.lines.some(([k]) => keys.has(k))) { chartNow = CHARTS[0]; for (const o of $('chips').children) o.className = o.dataset.c === chartNow.id ? 'on' : ''; }
+  };
   for (const b of $('chips').children) b.onclick = () => { chartNow = CHARTS.find((c) => c.id === b.dataset.c); for (const o of $('chips').children) o.className = o === b ? 'on' : ''; chart(); };
   function chart() {
     const C = chartNow, W = 320, H = 130, L = 30, B = 14, top = C.top, span = 10 * 60000, t1 = Date.now();
@@ -688,7 +709,7 @@
       try {
         for (const d of STD) {
           if (dead[d.key] >= 3 || (d.slow && round % 5)) continue;
-          const a = (await ask(engine, `01${d.p}`, 2500)).hex;
+          const a = await std(d.p, 2500);
           if (a.startsWith(`41${d.p}`)) { note(d.key, d.f(bytesOf(a.slice(4)))); missed = 0; dead[d.key] = 0; }
           else if (d.slow) dead[d.key] = (dead[d.key] || 0) + 1; else missed++;
         }
@@ -1005,7 +1026,7 @@
     btn.disabled = true; btn.textContent = 'Reading…';
     try {
       // what the engine unit says about itself: lamp, and how long since the codes were last cleared
-      const fact = async (p) => { const a = (await ask(engine, `01${p}`, 3000)).hex; return a.startsWith(`41${p}`) ? bytesOf(a.slice(4)) : null; };
+      const fact = async (p) => { const a = await std(p, 3000); return a.startsWith(`41${p}`) ? bytesOf(a.slice(4)) : null; };
       const f01 = await fact('01'), f21 = await fact('21'), f31 = await fact('31'), f30 = await fact('30'), f4d = await fact('4D');
       const facts = [];
       if (f01) facts.push(`<div class="fact ${f01[0] & 128 ? 'bad' : 'good'}"><small>Engine light</small><b>${f01[0] & 128 ? 'ON' : 'Off'}</b></div>`, `<div class="fact"><small>Emission codes stored</small><b>${f01[0] & 127}</b></div>`);
