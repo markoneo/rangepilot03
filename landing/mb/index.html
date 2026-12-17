@@ -542,15 +542,6 @@
   }
   const std = (p, timeoutMs) => stdOf(engine, p, timeoutMs);
 
-  /**
-   * A van asked the general way has several units answering each question. The adapter's self-adjusting wait can
-   * then shrink until the engine unit's answer comes too late, so it is given a fixed wait instead (100 ms).
-   */
-  async function tune() {
-    if (stdDirect) return;
-    await send('ATAT0'); await send('ATST19');
-  }
-
   async function ready() {
     await send('ATZ', 8000);
     for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH1', 'ATAT1', 'ATSP0']) await send(c);
@@ -566,7 +557,6 @@
     const vin = Object.values(v.all).map((h) => (h.startsWith('4902') ? textOf(h.slice(6)) : '')).find((s) => s.length >= 11) || '';
     stdDirect = true;
     if (!(await std('0C', 3000)).startsWith('410C')) { stdDirect = false; if (!(await std('0C', 3000)).startsWith('410C')) stdDirect = true; }
-    await tune();
     lastAnswer = Date.now();
     let sw = textOf((await ask(engine, '221000', 4000)).hex.slice(6));
     profile = Object.values(PROFILES).find((p) => !p.unit && p.match(sw));
@@ -761,8 +751,6 @@
         judge(); watch(); draw();
         if (round % 5 === 0) keep(); // about every ten seconds
         round++;
-        // the standard values stopped while the adapter still answers: start the adapter's settings afresh
-        if (missed >= 9 && missed % 9 === 0) { try { header = ''; await tune(); } catch {} }
         if (Date.now() - lastAnswer > 20000) { $('regen').innerHTML = '<b>The van stopped answering</b><span>Ignition off? Readings continue when it answers again.</span>'; $('regen').className = ''; await sleep(4000); }
         await sleep(300);
       } catch (e) { if (!link || !link.up()) break; await sleep(1500); }
