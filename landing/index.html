@@ -6,6 +6,11 @@
 <title>Range Pilot — know your real EV range</title>
 <meta name="description" content="Range Pilot shows how far your electric car will really go. It learns your real consumption, reacts to speed and cold weather, finds chargers you can reach and tells you if you'll make it. Free, no account.">
 <link rel="canonical" href="https://rangepilot.net/">
+<link rel="alternate" hreflang="en" href="https://rangepilot.net/">
+<link rel="alternate" hreflang="sl" href="https://rangepilot.net/sl/">
+<link rel="alternate" hreflang="ro" href="https://rangepilot.net/ro/">
+<link rel="alternate" hreflang="bg" href="https://rangepilot.net/bg/">
+<link rel="alternate" hreflang="x-default" href="https://rangepilot.net/">
 <meta name="theme-color" content="#0B0F14">
 <link rel="icon" href="/icon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="/icon-180.png">
@@ -137,6 +142,9 @@
   .obd-grid .card li.no::before{background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.5)}
   .obd-grid .card li b{color:var(--text);font-weight:600}
   .obd-grid .card li.soon::before{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.55)}
+  .langs{display:inline-flex;gap:2px;margin-left:6px;padding:3px;border:1px solid var(--border);border-radius:10px}
+  .langs a{font-size:12.5px;font-weight:700;padding:4px 8px;border-radius:7px;color:var(--dim)}
+  .langs a.on{background:rgba(59,130,246,.18);color:var(--text)}
   .cars-grid{grid-template-columns:1fr 1fr 1fr}
   .why-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:40px}
   .card.why h3{font-size:21px;margin-top:12px}
@@ -198,6 +206,7 @@
       <a class="hide-m" href="#features">Features</a>
       <a class="hide-m" href="#how">How it works</a>
       <a class="hide-m" href="#obd">OBD adapters</a>
+      <span class="langs" aria-label="Language"><a class="on" href="/">EN</a><a href="/sl/">SL</a><a href="/ro/">RO</a><a href="/bg/">BG</a></span>
     </div>
   </div>
 </nav>

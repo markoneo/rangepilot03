@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Range Pilot — spoznajte realni doseg svojega EV</title>
+<meta name="description" content="Range Pilot pokaže, kako daleč bo vaš električni avto v resnici prišel. Nauči se vaše dejanske porabe, upošteva hitrost in mraz ter pove, ali pridete na cilj. Baterijo bere neposredno iz Forthing S7 in T5.">
+<link rel="canonical" href="https://rangepilot.net/sl/">
+<link rel="alternate" hreflang="en" href="https://rangepilot.net/">
+<link rel="alternate" hreflang="sl" href="https://rangepilot.net/sl/">
+<link rel="alternate" hreflang="ro" href="https://rangepilot.net/ro/">
+<link rel="alternate" hreflang="bg" href="https://rangepilot.net/bg/">
+<link rel="alternate" hreflang="x-default" href="https://rangepilot.net/">
+<meta name="theme-color" content="#0B0F14">
+<link rel="icon" href="/icon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<!-- Facebook / LinkedIn / WhatsApp -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Range Pilot">
+<meta property="og:url" content="https://rangepilot.net/sl/">
+<meta property="og:title" content="Range Pilot — spoznajte realni doseg svojega EV">
+<meta property="og:description" content="Nauči se vašega avta, hitrosti in vremena — in pove, ali pridete na cilj.">
+<meta property="og:image" content="https://rangepilot.net/img/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Range Pilot app showing 216 km range to 10% and 10% battery = 31 km">
+<meta property="og:locale" content="sl_SI">
+<!-- X / Twitter -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Range Pilot — spoznajte realni doseg svojega EV">
+<meta name="twitter:description" content="Nauči se vašega avta, hitrosti in vremena — in pove, ali pridete na cilj.">
+<meta name="twitter:image" content="https://rangepilot.net/img/og-image.jpg">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Range Pilot",
+  "url": "https://rangepilot.net/",
+  "applicationCategory": "TravelApplication",
+  "operatingSystem": "Android, iOS, Web",
+  "description": "EV range app that learns your real consumption, reacts to speed and weather, finds reachable chargers and tells you if you'll make it.",
+  "image": "https://rangepilot.net/img/og-image.jpg",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Artcomp Marko Keder s.p.",
+    "url": "https://www.artcomp.net",
+    "email": "info@artcomp.net"
+  }
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0B0F14; --card:#111827; --card2:#151d2b; --border:#1F2937;
+    --text:#F3F4F6; --dim:#9CA3AF; --mute:#6B7280;
+    --blue:#3B82F6; --green:#22C55E; --amber:#F59E0B; --red:#EF4444;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+
+  /* nav */
+  nav{position:sticky;top:0;z-index:10;background:rgba(11,15,20,.82);backdrop-filter:blur(12px);border-bottom:1px solid rgba(31,41,55,.6)}
+  nav .wrap{display:flex;align-items:center;justify-content:space-between;height:64px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.2px}
+  .brand img{width:34px;height:34px;border-radius:9px}
+  .navlinks{display:flex;gap:24px;align-items:center;font-size:14.5px;color:var(--dim)}
+  .navlinks a:hover{color:var(--text)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;border-radius:14px;padding:13px 20px;font-size:15.5px;transition:transform .15s,background .15s}
+  .btn:active{transform:scale(.98)}
+  .btn-primary{background:var(--blue);color:#fff}
+  .btn-primary:hover{background:#2f74e6}
+  .btn-ghost{border:1px solid var(--border);color:var(--text);background:var(--card)}
+  .btn-sm{padding:9px 15px;font-size:14px;border-radius:11px}
+
+  /* hero */
+  .hero{position:relative;overflow:hidden;padding:72px 0 40px}
+  .hero::before{content:"";position:absolute;inset:-20% -10% auto;height:560px;background:radial-gradient(600px 300px at 20% 30%,rgba(34,197,94,.16),transparent 70%),radial-gradient(600px 320px at 80% 20%,rgba(59,130,246,.18),transparent 70%);pointer-events:none}
+  .hero .wrap{position:relative;display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:var(--dim);background:var(--card);border:1px solid var(--border);padding:6px 12px;border-radius:999px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
+  h1{font-size:clamp(38px,5.6vw,62px);line-height:1.04;letter-spacing:-1.6px;font-weight:800;margin:18px 0 18px}
+  .grad{background:linear-gradient(90deg,var(--green),var(--amber) 55%,var(--red));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{font-size:18.5px;color:var(--dim);max-width:520px}
+  .ctas{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
+  .store{display:inline-flex;align-items:center;gap:10px;padding:9px 16px;min-width:168px;border-radius:14px;border:1px solid var(--border);background:#000;color:#fff;opacity:.85}
+  .store.live{opacity:1;transition:border-color .15s}
+  .store.live:hover{border-color:#4b5563}
+  .store small{display:block;font-size:10.5px;color:var(--dim);line-height:1.1}
+  .store b{display:block;font-size:15px;line-height:1.2}
+  .stores{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .note{margin-top:14px;font-size:13px;color:var(--mute)}
+
+  .phones{position:relative;height:560px}
+  .phone{position:absolute;width:240px;border-radius:34px;padding:9px;background:#1b2230;border:1px solid #2a3344;box-shadow:0 30px 60px rgba(0,0,0,.55)}
+  .phone img{width:100%;display:block;border-radius:26px}
+  .phone.p1{left:6%;top:56px;transform:rotate(-6deg)}
+  .phone.p2{left:36%;top:0;z-index:2;width:256px}
+  .phone.p3{right:0;top:70px;transform:rotate(6deg)}
+
+  /* stats band */
+  .band{border-top:1px solid var(--border);border-bottom:1px solid var(--border);background:var(--card)}
+  .band .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:0}
+  .band div.k{padding:26px 10px;text-align:center}
+  .band b{display:block;font-size:26px;font-weight:800;letter-spacing:-.6px}
+  .band span{font-size:13.5px;color:var(--dim)}
+
+  section{padding:88px 0}
+  h2{font-size:clamp(28px,3.6vw,40px);letter-spacing:-1px;line-height:1.1;font-weight:800}
+  .sub{color:var(--dim);font-size:17px;margin-top:12px;max-width:620px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:40px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:24px}
+  .ico{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;margin-bottom:16px}
+  .card h3{font-size:18px;font-weight:700;margin-bottom:6px}
+  .card p{color:var(--dim);font-size:15px}
+
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:40px;counter-reset:s}
+  .step{position:relative;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--border);border-radius:20px;padding:26px}
+  .step::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(59,130,246,.15);color:var(--blue);font-weight:800;margin-bottom:14px}
+  .step h3{font-size:17.5px;margin-bottom:6px}
+  .step p{color:var(--dim);font-size:15px}
+
+  .cta{border-radius:28px;padding:48px;background:radial-gradient(500px 220px at 15% 0%,rgba(34,197,94,.18),transparent 70%),radial-gradient(500px 220px at 90% 100%,rgba(59,130,246,.2),transparent 70%),var(--card);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  .cta h2{font-size:clamp(26px,3vw,34px)}
+
+  footer{border-top:1px solid var(--border);padding:40px 0 48px;color:var(--dim);font-size:14px}
+  footer .wrap{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:28px}
+  footer h4{color:var(--text);font-size:14px;margin-bottom:10px}
+  footer a:hover{color:var(--text)}
+  footer li{list-style:none;margin:6px 0}
+  .copy{margin-top:28px;color:var(--mute);font-size:12.5px}
+
+  .obd-grid{display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:16px;margin-top:40px}
+  .obd-grid .card ul{list-style:none;margin-top:12px}
+  .obd-grid .card li{position:relative;padding-left:26px;color:var(--dim);font-size:15px;margin:9px 0}
+  .obd-grid .card li::before{content:"";position:absolute;left:0;top:5px;width:16px;height:16px;border-radius:50%;background:rgba(34,197,94,.16);border:1px solid rgba(34,197,94,.5)}
+  .obd-grid .card li.no::before{background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.5)}
+  .obd-grid .card li b{color:var(--text);font-weight:600}
+  .obd-grid .card li.soon::before{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.55)}
+  .langs{display:inline-flex;gap:2px;margin-left:6px;padding:3px;border:1px solid var(--border);border-radius:10px}
+  .langs a{font-size:12.5px;font-weight:700;padding:4px 8px;border-radius:7px;color:var(--dim)}
+  .langs a.on{background:rgba(59,130,246,.18);color:var(--text)}
+  .cars-grid{grid-template-columns:1fr 1fr 1fr}
+  .why-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:40px}
+  .card.why h3{font-size:21px;margin-top:12px}
+  .card.why ul{list-style:none;margin-top:14px}
+  .card.why li{position:relative;padding-left:26px;color:var(--dim);font-size:15.5px;margin:11px 0}
+  .card.why li b{color:var(--text);font-weight:600}
+  .card.why li::before{content:"";position:absolute;left:0;top:5px;width:16px;height:16px;border-radius:50%}
+  .card.why.bad{border-color:rgba(239,68,68,.35);background:linear-gradient(180deg,rgba(239,68,68,.07),var(--card))}
+  .card.why.bad li::before{background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.5)}
+  .card.why.good{border-color:rgba(34,197,94,.4);background:linear-gradient(180deg,rgba(34,197,94,.08),var(--card))}
+  .card.why.good li::before{background:rgba(34,197,94,.16);border:1px solid rgba(34,197,94,.5)}
+  .card.why .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.3px;padding:4px 10px;border-radius:999px}
+  .tag.off2{background:rgba(239,68,68,.14);color:#f87171;border:1px solid rgba(239,68,68,.45)}
+  .card.car h3{font-size:22px;margin-top:12px}
+  .card.car{overflow:hidden}
+  .card.car .shot{position:relative;margin:-24px -24px 18px;aspect-ratio:16/9;background:#0b0f17}
+  .card.car .shot img{width:100%;height:100%;object-fit:cover;display:block}
+  .card.car .shot::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,15,23,0) 55%,var(--card) 100%)}
+  .card.car .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.3px;padding:4px 10px;border-radius:999px}
+  .tag.ok{background:rgba(34,197,94,.16);color:#4ade80;border:1px solid rgba(34,197,94,.45)}
+  .tag.new{background:rgba(59,130,246,.16);color:#7fb0ff;border:1px solid rgba(59,130,246,.45)}
+  .tag.off{background:rgba(148,163,184,.12);color:var(--dim);border:1px solid var(--border)}
+  .card.car.other{background:transparent}
+  h3.adapters{font-size:20px;font-weight:700;margin-top:44px}
+  h3.adapters + .obd-grid{margin-top:16px}
+  .note.cars{color:var(--text)}
+  .note.cars b{color:#4ade80;font-weight:700}
+  .os{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim);margin-bottom:10px}
+  .pick{border-color:rgba(34,197,94,.45);background:linear-gradient(180deg,rgba(34,197,94,.10),var(--card) 60%)}
+  .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#052e16;background:var(--green);border-radius:8px;padding:4px 9px;margin-bottom:12px}
+  .both{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+  .both span{font-size:13px;font-weight:600;border:1px solid var(--border);background:var(--bg);border-radius:10px;padding:6px 10px}
+  .fine{margin-top:18px;font-size:13.5px;color:var(--mute);max-width:760px}
+
+  @media (max-width:900px){
+    .hero{padding:44px 0 20px}
+    .hero .wrap{grid-template-columns:1fr;gap:28px}
+    .phones{height:440px;max-width:420px;margin:0 auto;width:100%}
+    .phone{width:180px;border-radius:28px;padding:7px}
+    .phone img{border-radius:21px}
+    .phone.p2{width:196px;left:50%;margin-left:-98px}
+    .phone.p1{left:0;top:48px}
+    .phone.p3{right:0;top:60px}
+    .grid,.steps,.obd-grid,.why-grid{grid-template-columns:1fr}
+    .band .wrap{grid-template-columns:repeat(2,1fr)}
+    .navlinks .hide-m{display:none}
+    section{padding:64px 0}
+    .cta{padding:30px}
+    footer .wrap{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="/img/logo.webp" alt="Logotip Range Pilot">Range Pilot</a>
+    <div class="navlinks">
+      <a class="hide-m" href="#features">Funkcije</a>
+      <a class="hide-m" href="#how">Kako deluje</a>
+      <a class="hide-m" href="#obd">OBD adapterji</a>
+      <span class="langs" aria-label="Language"><a href="/">EN</a><a class="on" href="/sl/">SL</a><a href="/ro/">RO</a><a href="/bg/">BG</a></span>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow"><span class="dot"></span>Za voznike električnih avtomobilov</span>
+      <h1>Spoznajte <span class="grad">realni</span> doseg svojega EV.</h1>
+      <p class="lead">Range Pilot se nauči, kako vaš avto v resnici vozi — vaša hitrost, vreme, vaša baterija — in pove, kako daleč lahko greste in ali boste prišli na cilj.</p>
+      <div class="stores">
+        <span class="store" aria-label="Google Play — kmalu">
+          <svg width="22" height="24" viewBox="0 0 22 24" aria-hidden="true"><path fill="#34A853" d="M1 1l11.3 11L1 23c-.4-.3-.6-.8-.6-1.4V2.4C.4 1.8.6 1.3 1 1z"/><path fill="#FBBC04" d="M16 8.3l-3.7 3.7L16 15.7l4.2-2.4c1.2-.7 1.2-1.9 0-2.6L16 8.3z"/><path fill="#EA4335" d="M12.3 12L1 23c.4.4 1.1.4 1.9 0L16 15.7 12.3 12z"/><path fill="#4285F4" d="M12.3 12L16 8.3 2.9 1C2.1.6 1.4.6 1 1l11.3 11z"/></svg>
+          <span><small>Kmalu v</small><b>Google Play</b></span>
+        </span>
+        <a class="store live" href="https://apps.apple.com/app/id6834901827" aria-label="Prenesite Range Pilot v App Store">
+          <svg width="20" height="24" viewBox="0 0 384 512" aria-hidden="true"><path fill="#fff" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>
+          <span><small>Prenesite v</small><b>App Store</b></span>
+        </a>
+      </div>
+      <p class="note">Aplikacija za iPhone: v državah EU še ni na voljo.</p>
+      <p class="note">Brez računa, brez kartice, brez dodatne opreme. Deluje z vsakim električnim avtom, če % baterije nastavite sami.</p>
+      <p class="note cars"><b>Baterijo bere neposredno iz avta:</b> Forthing S7 in Forthing T5.</p>
+    </div>
+    <div class="phones" aria-hidden="true">
+      <div class="phone p1"><img src="/img/home.webp" alt=""></div>
+      <div class="phone p2"><img src="/img/drive.webp" alt=""></div>
+      <div class="phone p3"><img src="/img/stats.webp" alt=""></div>
+    </div>
+  </div>
+</header>
+
+<div class="band">
+  <div class="wrap">
+    <div class="k"><b>10% = 31 km</b><span>koliko je vreden vsak %</span></div>
+    <div class="k"><b>V živo</b><span>doseg se sproti prilagaja hitrosti</span></div>
+    <div class="k"><b>Se uči</b><span>iz vsakega popravka baterije</span></div>
+    <div class="k"><b>€/vožnjo</b><span>dejanski strošek iz vaših polnjenj</span></div>
+  </div>
+</div>
+
+<section id="why">
+  <div class="wrap">
+    <h2>Doseg na armaturi ni doseg, ki ga dejansko dobite</h2>
+    <p class="sub">Forthing S7 in T5 kažeta doseg, ki predpostavlja mirno vožnjo v blagem vremenu. Pri hitrejši vožnji ali na hladen dan je dejanska razdalja lahko tudi do <b style="color:var(--text)">50 % krajša</b>.</p>
+    <div class="why-grid">
+      <div class="card why bad">
+        <span class="tag off2">Težava</span>
+        <h3>Številka, na katero se ne morete zanesti</h3>
+        <ul>
+          <li>Na avtocesti avto porabi precej več energije, kot predvideva njegova ocena.</li>
+          <li>V mrazu baterija da manj, svoj delež pa vzame še ogrevanje.</li>
+          <li>Doseg na armaturi pada hitreje kot prevoženi kilometri. To ugotovite šele na cesti.</li>
+        </ul>
+      </div>
+      <div class="card why good">
+        <span class="tag ok">Rešitev</span>
+        <h3>Range Pilot pokaže razdaljo, ki jo boste res prevozili</h3>
+        <ul>
+          <li>Prebere <b>dejanski % baterije</b> neposredno iz avta.</li>
+          <li>Nauči se <b>vaše porabe</b> pri vaši hitrosti in v današnjem vremenu.</li>
+          <li>Pove, kako daleč lahko greste in ali pridete na cilj z <b>varno rezervo</b>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features" style="padding-top:0">
+  <div class="wrap">
+    <h2>Vse, kar potrebujete med dvema polnjenjema</h2>
+    <p class="sub">Range Pilot deluje ob oceni vašega avta in vam da številko, ki ji lahko res zaupate.</p>
+    <div class="grid">
+      <div class="card">
+        <div class="ico" style="background:rgba(34,197,94,.14)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M4.2 7l2.6 1.5M17.2 15.5L19.8 17M4.2 17l2.6-1.5M17.2 8.5L19.8 7"/><circle cx="12" cy="12" r="3.5"/></svg></div>
+        <h3>Nauči se vaše dejanske porabe</h3>
+        <p>Popravite % baterije, ko avto pokaže drugo številko — aplikacija se uči in je z vsako vožnjo natančnejša.</p>
+      </div>
+      <div class="card">
+        <div class="ico" style="background:rgba(245,158,11,.14)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15a8 8 0 1116 0"/><path d="M12 15l4-5"/></svg></div>
+        <h3>Odziva se na vašo hitrost</h3>
+        <p>Avtocesta pri 130 km/h stane precej več kot pri 90. Doseg in poraba se med vožnjo sproti posodabljata.</p>
+      </div>
+      <div class="card">
+        <div class="ico" style="background:rgba(59,130,246,.14)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3B82F6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0119 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></div>
+        <h3>Ali pridem do cilja?</h3>
+        <p>Vnesite cilj in poglejte, s koliko % baterije boste prispeli — vključno z vzponi na poti.</p>
+      </div>
+      <div class="card">
+        <div class="ico" style="background:rgba(125,211,252,.14)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7DD3FC" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v20M4.9 6l14.2 12M19.1 6L4.9 18"/></svg></div>
+        <h3>Upošteva vreme</h3>
+        <p>Pod 10 °C električni avto porabi 20–30 % več. Range Pilot vas na to opozori in hrani porabo po letnih časih za mesto, mešano vožnjo in avtocesto.</p>
+      </div>
+      <div class="card">
+        <div class="ico" style="background:rgba(239,68,68,.14)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18h18M6 18V9a6 6 0 0112 0v9"/></svg></div>
+        <h3>Predori in izgubljen GPS</h3>
+        <p>Ko signal v predoru izgine, se razdalja ob vrnitvi GPS izračuna iz vašega položaja — brez izgubljenih kilometrov.</p>
+      </div>
+      <div class="card">
+        <div class="ico" style="background:rgba(34,197,94,.14)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg></div>
+        <h3>Stroški polnjenja in statistika</h3>
+        <p>Beležite polnjenja in vsaka vožnja pokaže, koliko je v resnici stala. Tedenska in mesečna statistika pokaže, kam gre vaša energija.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="how" style="padding-top:0">
+  <div class="wrap">
+    <h2>Kako deluje</h2>
+    <div class="steps">
+      <div class="step"><h3>Dodajte svoj avto</h3><p>Ime in velikost baterije — več ne potrebuje.</p></div>
+      <div class="step"><h3>Začnite vožnjo</h3><p>Nastavite % baterije in tapnite Start. Doseg, poraba in 10 % = km se posodabljajo sproti.</p></div>
+      <div class="step"><h3>Občasno popravite</h3><p>Ko se % v avtu razlikuje, ga popravite. Range Pilot se uči in je z vsako vožnjo natančnejši.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="obd" style="padding-top:0">
+  <div class="wrap">
+    <h2>% baterije v živo neposredno iz avta</h2>
+    <p class="sub">Priključite Bluetooth OBD adapter v avto in Range Pilot sam prebere dejanski % baterije. Brez ročnega popravljanja. Danes to deluje na dveh avtomobilih.</p>
+    <div class="obd-grid cars-grid">
+      <div class="card car">
+        <div class="shot"><img src="/img/car-s7.webp" alt="Forthing S7" loading="lazy" width="800" height="450"></div>
+        <span class="tag ok">Podprto</span>
+        <h3>Forthing S7</h3>
+        <ul>
+          <li><b>% baterije</b> v živo, tudi na zaslonu avta</li>
+          <li><b>Temperatura baterije</b> z opozorili za mraz in vročino</li>
+          <li><b>Uravnoteženost celic</b> in pregled baterije v Diagnostiki</li>
+          <li><b>Poraba</b> trenutna in povprečna, iz avta</li>
+        </ul>
+      </div>
+      <div class="card car">
+        <div class="shot"><img src="/img/car-t5.webp" alt="Forthing T5" loading="lazy" width="800" height="450"></div>
+        <span class="tag new">Novo · v testiranju</span>
+        <h3>Forthing T5</h3>
+        <ul>
+          <li><b>% baterije</b> v živo, tudi na zaslonu avta</li>
+          <li class="soon">Temperatura baterije in uravnoteženost celic: kmalu</li>
+        </ul>
+      </div>
+      <div class="card car other">
+        <span class="tag off">Brez branja v živo</span>
+        <h3>Drugi električni avtomobili</h3>
+        <ul>
+          <li class="no">Aplikacija iz drugih avtov <b>baterije ne more brati</b>.</li>
+          <li>Vse ostalo deluje: % baterije nastavite sami, aplikacija poskrbi za ostalo.</li>
+        </ul>
+      </div>
+    </div>
+    <h3 class="adapters">Kateri adapter kupiti</h3>
+    <div class="obd-grid">
+      <div class="card">
+        <div class="os">Android</div>
+        <h3>Večina Bluetooth adapterjev</h3>
+        <ul>
+          <li>Adapterji <b>Bluetooth LE (4.0 ali novejši)</b>: izberite ga v aplikaciji in to je vse.</li>
+          <li>Adapterji <b>Bluetooth 3.0</b>: enkrat ga seznanite v nastavitvah Bluetooth na telefonu, nato ga izberite v aplikaciji.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="os">iPhone</div>
+        <h3>Samo Bluetooth LE</h3>
+        <ul>
+          <li>Adapterji <b>Bluetooth LE (4.0 ali novejši)</b> delujejo.</li>
+          <li class="no">Adapterji <b>Bluetooth 3.0</b> na iPhonu ne delujejo. Apple jih ne dovoli.</li>
+        </ul>
+      </div>
+      <div class="card pick">
+        <span class="tag">Naš izbor</span>
+        <h3>Vgate iCar Pro Bluetooth 4.0 (BLE)</h3>
+        <p>Adapter, ki ga uporabljamo sami. En adapter za oba telefona, zato deluje tudi, če telefon zamenjate.</p>
+        <div class="both"><span>Deluje na Androidu</span><span>Deluje na iPhonu</span></div>
+        <p style="margin-top:14px">Preverite, da na škatli piše <b style="color:var(--text)">Bluetooth 4.0</b> ali <b style="color:var(--text)">BLE</b>. Isti adapter se prodaja tudi kot "BT 3.0", ki deluje samo na Androidu.</p>
+      </div>
+    </div>
+    <p class="fine">Branje v živo je potrjeno na Forthing S7 in novo na Forthing T5. Drugi avtomobili niso podprti: vsak proizvajalec hrani % baterije na drugem mestu, avto pa dodamo šele, ko ga preberemo na pravem vozilu. Brez adapterja aplikacija deluje kot prej: % baterije nastavite sami.</p>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="cta">
+      <div>
+        <h2>Vozite s številko, ki ji lahko zaupate.</h2>
+        <p class="sub" style="margin-top:8px">Aplikacija za iPhone je v App Store; aplikacija za Android prihaja kmalu.</p>
+        <div class="stores" style="margin-top:18px">
+        <span class="store" aria-label="Google Play — kmalu">
+          <svg width="22" height="24" viewBox="0 0 22 24" aria-hidden="true"><path fill="#34A853" d="M1 1l11.3 11L1 23c-.4-.3-.6-.8-.6-1.4V2.4C.4 1.8.6 1.3 1 1z"/><path fill="#FBBC04" d="M16 8.3l-3.7 3.7L16 15.7l4.2-2.4c1.2-.7 1.2-1.9 0-2.6L16 8.3z"/><path fill="#EA4335" d="M12.3 12L1 23c.4.4 1.1.4 1.9 0L16 15.7 12.3 12z"/><path fill="#4285F4" d="M12.3 12L16 8.3 2.9 1C2.1.6 1.4.6 1 1l11.3 11z"/></svg>
+          <span><small>Kmalu v</small><b>Google Play</b></span>
+        </span>
+        <a class="store live" href="https://apps.apple.com/app/id6834901827" aria-label="Prenesite Range Pilot v App Store">
+          <svg width="20" height="24" viewBox="0 0 384 512" aria-hidden="true"><path fill="#fff" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>
+          <span><small>Prenesite v</small><b>App Store</b></span>
+        </a>
+      </div>
+      <p class="note">Aplikacija za iPhone: v državah EU še ni na voljo.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="brand" href="#"><img src="/img/logo.webp" alt="">Range Pilot</a>
+      <p style="margin-top:12px">Artcomp Marko Keder s.p.</p>
+    </div>
+    <div>
+      <h4>Kontakt</h4>
+      <ul>
+        <li><a href="mailto:info@artcomp.net">info@artcomp.net</a></li>
+        <li><a href="https://www.artcomp.net">www.artcomp.net</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Pravno</h4>
+      <ul>
+        <li><a href="/privacy/">Pravilnik o zasebnosti (EN)</a></li>
+        <li><a href="/delete-account/">Izbris vaših podatkov (EN)</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="wrap"><p class="copy">© 2026 Artcomp Marko Keder s.p. Ocene Range Pilota so zgolj informativne — vedno preverite prikaz v svojem avtu.</p></div>
+</footer>
+
+</body>
+</html>
