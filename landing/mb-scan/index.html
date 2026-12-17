@@ -80,6 +80,7 @@
     <button id="deep" class="second">Deep read of the engine unit (about 30 minutes)</button>
     <button id="drive" class="second">Drive log (runs until Stop)</button>
     <button id="inj" class="second">Injector and turbo log, 2.1 engine (runs until Stop)</button>
+    <button id="scr" class="second">Drive log with the AdBlue unit, V-Class 2.0 engine (runs until Stop)</button>
     <button id="cpc" class="second">Drive log with the powertrain unit, V-Class 2.0 engine (runs until Stop)</button>
     <button id="stop" class="stop" hidden>Stop</button>
     <div id="bar"><i></i></div>
@@ -359,7 +360,7 @@
   }
 
   // ---- running a read ----------------------------------------------------
-  const BUTTONS = ['quick', 'deep', 'drive', 'inj', 'cpc', 'adv'];
+  const BUTTONS = ['quick', 'deep', 'drive', 'inj', 'scr', 'cpc', 'adv'];
   async function run(label, body) {
     if (busy) return;
     busy = true; stopAsked = false;
@@ -537,6 +538,10 @@
   const PRESET_CPC = ('20012002200420052006200E200F2010201120122013201420152016201720182019201A20202021202420252026202720282029202A202B202C2030' +
     '30003002300430063008300930103011301230133016301730183019302030403041' +
     '400040014002400340044005400640074008400940104011401240134014401540164017').match(/.{4}/g);
+  // The AdBlue unit (7E4) of the same van answers these. Read hot after a drive, 2000, 2003, 2004, 2005 and 2009 fit
+  // exhaust temperatures written the way the Vito writes them (value / 10 - 273.15: 390, 196, 298, 145 and 385 °C).
+  const PRESET_SCR = '2000200120022003200420052006200720082009201020114001400240034004400640074008'.replace(/[^0-9A-F]/g, '').match(/.{4}/g);
+  $('scr').onclick = () => driveLog('Drive log with the AdBlue unit', PRESET_SCR, '7E4');
   $('cpc').onclick = () => driveLog('Drive log with the powertrain unit', PRESET_CPC, '7E5');
   const driveLog = (label, preset, from) => run(label, async () => {
     const { engine, before, found } = await begin();
