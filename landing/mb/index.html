@@ -475,7 +475,7 @@
         { key: 'exh2', main: true, id: '2001', pro: 'Exhaust gas temperature, sensor 2', name: 'Exhaust temp 2', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 480, normal: '100–450, up to 650 in regeneration', check: (v) => (v > 700 ? 'Exhaust very hot. Ease off and let it cool before switching off.' : null) },
         { key: 'dpfp', main: true, id: '2014', pro: 'DPF differential pressure', name: 'DPF pressure', unit: 'mbar', f: (b) => u16(b), test: true, normal: 'under 15 at idle, under 100 driving', check: (v, c) => (v > 150 ? 'Very high. The filter is restricted.' : c.idle && c.warm && v > 25 ? 'High at idle. The filter is restricted, or its pressure sensor or hoses are faulty.' : null) },
         { key: 'cool', main: true, id: '2020', pro: 'Coolant temperature', name: 'Coolant', unit: '°C', f: (b) => u16(b) / 10 - 273.15, normal: '80–105 when warm', check: (v, c) => (v > 110 ? 'Coolant too hot. Stop when safe and let the engine cool.' : c.mins >= 20 && c.speed > 30 && v < 65 ? 'Engine is not warming up. The thermostat may be stuck open.' : null) },
-        { key: 'oil', id: '2013', pro: 'Engine oil temperature', name: 'Oil', unit: '°C', f: (b) => u16(b) / 10 - 273.15, normal: '80–120 when warm', check: (v) => (v > 130 ? 'Oil too hot. Ease off and let it cool.' : null) },
+        { key: 'oil', main: true, id: '2013', pro: 'Engine oil temperature', name: 'Oil', unit: '°C', f: (b) => u16(b) / 10 - 273.15, normal: '80–120 when warm', check: (v) => (v > 130 ? 'Oil too hot. Ease off and let it cool.' : null) },
         { key: 'boost', main: true, id: '2010', pro: 'Boost pressure (absolute)', name: 'Boost pressure', unit: 'bar', f: (b) => u16(b) / 1000, d: 2, normal: 'about 1.0 at idle, up to 2.9 under load', check: (v) => (v > 3.1 ? 'Boost too high. Turbo control fault.' : null) },
         { key: 'rail', id: '2019', pro: 'Fuel rail pressure', name: 'Fuel pressure', unit: 'bar', f: (b) => u16(b) / 10, normal: '250–400 at idle, up to 1,800 under load', check: (v, c) => (v > 1950 ? 'Fuel pressure too high. Pressure regulator or sensor.' : c.idle && c.warm && v < 200 ? 'Low at idle. Fuel filter, fuel supply or pressure regulator.' : c.idle && c.warm && v > 500 ? 'High at idle. Pressure regulator or sensor.' : null) },
         { key: 'batt', id: '2039', pro: 'Battery voltage (engine unit)', name: 'Battery', unit: 'V', f: (b) => u16(b) / 1000, d: 1 },
@@ -515,7 +515,7 @@
     // asked less often; left out for a van that does not report them
     { key: 'load', p: '04', pro: 'Calculated engine load', name: 'Engine load', unit: '%', f: (b) => b[0] / 2.55, slow: true },
     { key: 'pedal', p: '49', pro: 'Accelerator pedal position', name: 'Accelerator pedal', unit: '%', f: (b) => b[0] / 2.55, slow: true },
-    { key: 'oilS', p: '5C', pro: 'Engine oil temperature', name: 'Oil', unit: '°C', f: (b) => b[0] - 40, slow: true },
+    { key: 'oilS', p: '5C', pro: 'Engine oil temperature', name: 'Oil', unit: '°C', f: (b) => b[0] - 40, slow: true, tile: true },
     { key: 'outside', p: '46', pro: 'Ambient temperature', name: 'Outside temperature', unit: '°C', f: (b) => b[0] - 40, slow: true },
     { key: 'volt', p: '42', pro: 'Control unit voltage', name: 'Unit voltage', unit: 'V', f: (b) => u16(b) / 1000, d: 1, slow: true },
   ];
@@ -641,7 +641,7 @@
     const tiles = [];
     const bad = (d) => warn[d.key] && warn[d.key].on;
     for (const d of profile.values) if (d.main) tiles.push(`<div class="tile${bad(d) ? ' bad' : d.hot && now[d.key] != null && now[d.key] >= d.hot ? ' hot' : ''}"><small>${esc(d.name)}${d.test ? '<em>test</em>' : ''}</small><b>${fmt(now[d.key], d.d)}<i>${d.unit}</i></b></div>`);
-    for (const d of STD) if (!d.slow && now[d.key] != null && !(DOUBLE[d.key] && now[DOUBLE[d.key]] != null)) tiles.push(`<div class="tile"><small>${esc(d.name)}</small><b>${fmt(now[d.key])}<i>${d.unit}</i></b></div>`);
+    for (const d of STD) if ((!d.slow || d.tile) && now[d.key] != null && !(DOUBLE[d.key] && now[DOUBLE[d.key]] != null)) tiles.push(`<div class="tile"><small>${esc(d.name)}</small><b>${fmt(now[d.key])}<i>${d.unit}</i></b></div>`);
     $('tiles').innerHTML = tiles.join('');
     const hasChart = profile.values.some((d) => d.key === 'exh1');
     $('chartCard').hidden = !hasChart;
