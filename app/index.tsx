@@ -20,13 +20,14 @@ import {
 import { rangeFor } from '@/utils/trackCore';
 import * as Trip from '@/utils/tripTracker';
 import { Navigation, Clock, ChartLine as LineChart, ChevronRight, Radio, Settings as SettingsIcon } from 'lucide-react-native';
+import { ObdCarReport } from '@/components/ObdCarReport';
 import { C, F, batteryColor, fmtMoney } from '@/constants/theme';
 import { Card, NumberSheet } from '@/components/ui';
 import { ArrivalCard, DestinationSheet } from '@/components/destination';
 import { computeRoute, routeElevation, estimateArrival, type Place, type RouteInfo, type Elevation } from '@/utils/maps';
 import { getCurrentPosition } from '@/utils/geolocation';
 import { writeJSON } from '@/utils/kv';
-import { Search, Snowflake, Zap as ZapIcon, Minus, Plus, X } from 'lucide-react-native';
+import { Activity, Search, Snowflake, Zap as ZapIcon, Minus, Plus, X } from 'lucide-react-native';
 import { loadCharges, averagePrice } from '@/utils/charges';
 import { getOutsideTempC, COLD_LIMIT_C, coldNoteSeenToday, markColdNoteSeen } from '@/utils/weather';
 import { ColdChip, COLD_BLUE } from '@/components/ColdChip';
@@ -576,6 +577,7 @@ export default function HomeScreen() {
           )}
         </View>
 
+        <ObdCarReport />
         <ObdPicker visible={obdPicker} onClose={() => setObdPicker(false)} />
 
         {/* This week */}
@@ -616,6 +618,10 @@ export default function HomeScreen() {
           <TouchableOpacity style={styles.tab} onPress={() => router.push('/analytics')} activeOpacity={0.7}>
             <LineChart size={20} color={C.textDim} strokeWidth={2} />
             <Text style={styles.tabText}>Statistics</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.tab} onPress={() => router.push('/diagnostics' as any)} activeOpacity={0.7}>
+            <Activity size={20} color={C.textDim} strokeWidth={2} />
+            <Text style={styles.tabText}>Diagnostics</Text>
           </TouchableOpacity>
         </View>
       </View>

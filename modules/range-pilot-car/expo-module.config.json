@@ -1,6 +1,6 @@
 {
   "platforms": ["android"],
   "android": {
-    "modules": ["expo.modules.rangepilotcar.RangePilotCarModule"]
+    "modules": ["expo.modules.rangepilotcar.RangePilotCarModule", "expo.modules.rangepilotcar.RangePilotBtModule"]
   }
 }

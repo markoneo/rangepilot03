@@ -236,6 +236,9 @@ class DestinationResultScreen(carContext: CarContext, private val place: CarPlac
     val uri = Uri.parse(String.format(Locale.US, "geo:%.6f,%.6f", place.lat, place.lon))
     try {
       carContext.startCarApp(Intent(CarContext.ACTION_NAVIGATE, uri))
+      // navigation is running: coming back to Range Pilot shows the range screen
+      // (with the battery on arrival), not this answer and the search behind it
+      screenManager.popToRoot()
     } catch (e: Exception) {
       CarToast.makeText(carContext, "No navigation app available", CarToast.LENGTH_LONG).show()
     }

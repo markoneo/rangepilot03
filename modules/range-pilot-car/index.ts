@@ -15,6 +15,19 @@ export interface CarState {
   rangeKm: number;
   /** kWh/100 km */
   consumption: number;
+  /** km per 10 % of battery, as the phone shows it */
+  per10Km: number;
+  /** km driven on the drive in progress, and its minutes; 0 when no drive is running */
+  drivenKm: number;
+  drivenMin: number;
+  /** the consumption row in the phone's words (consumption now, average under it), or "" for the standard row */
+  consTitle?: string;
+  consText?: string;
+  /** battery temperature shown in the ring ("9 °C · Cold") and its tone, or "" when the car gives none */
+  battTemp?: string;
+  battTone?: 'cold' | 'ok' | 'warm' | 'hot' | '';
+  /** "battery dropping fast" warning to show on the car screen, or "" */
+  alert: string;
   capacityKwh: number;
   /** a drive is running */
   driving: boolean;
@@ -46,6 +59,16 @@ export interface CarState {
     arrivalPct: number;
     status: 'ok' | 'tight' | 'no';
   } | null;
+  /** speed band for the background of the car picture: 0 up to 50 km/h, 1 to 90, 2 to 130, 3 faster */
+  speedBand: number;
+  /** the car is charging (seen over OBD) */
+  charging: boolean;
+  /** state of the OBD link, for the switch on the car screen */
+  obdStatus: string;
+  /** an adapter has been connected before, so the car screen may switch it on */
+  obdSetUp: boolean;
+  /** the last check of the car as lines for the car's Diagnostics screen, or null without one */
+  diag: { at: number; note: string; rows: { title: string; text: string; tone: 'ok' | 'warn' | 'bad' | '' }[] } | null;
 }
 
 /** A destination picked on the car screen (route already calculated there), or a request to clear it. */
@@ -68,6 +91,10 @@ const native =
   Platform.OS === 'android'
     ? requireOptionalNativeModule<{ setState(json: string): void; takeReserve?(): number;
         takeDestination?(): string;
+        takeObd?(): string;
+        takeDiag?(): boolean;
+        alarm?(): void;
+        diagDone?(): void;
         bubbleAllowed?(): boolean;
         openBubblePermission?(): void;
         showBubble?(): void;
@@ -109,6 +136,39 @@ export function takeCarDestination(): CarDestination | null {
   }
 }
 
+/** Sound the alarm tone (three long beeps on the media channel). Android only; nothing happens elsewhere. */
+export function carAlarm(): void {
+  try {
+    native?.alarm?.();
+  } catch {}
+}
+
+/** "Check now" was tapped on the car's Diagnostics screen since the last call. */
+export function takeCarDiag(): boolean {
+  try {
+    return !!native?.takeDiag?.();
+  } catch {
+    return false;
+  }
+}
+
+/** Tell the car screen that the check it asked for is over. */
+export function carDiagDone(): void {
+  try {
+    native?.diagDone?.();
+  } catch {}
+}
+
+/** OBD switched on or off on the car screen since the last call, or null. */
+export function takeCarObd(): 'on' | 'off' | null {
+  try {
+    const v = native?.takeObd?.();
+    return v === 'on' || v === 'off' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---- floating range bubble over other apps (Android) ----
 
 export const bubbleAvailable = !!native?.showBubble;
@@ -139,4 +199,16 @@ export function hideBubble(): void {
   try {
     native?.hideBubble?.();
   } catch {}
+}
+
+/**
+ * A tick every few seconds from the native side, which also comes while the
+ * app is in the background (the app's own timers stand still there on Android).
+ */
+export function onNativeTick(cb: () => void): void {
+  try {
+    (native as any)?.addListener?.('onTick', cb);
+  } catch {
+    // older native build without the clock
+  }
 }

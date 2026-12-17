@@ -6,12 +6,15 @@
  * location task headless after the app was swiped away. State is persisted to
  * AsyncStorage/localStorage so a killed app resumes exactly where it was.
  */
+import { bg, inBackground } from './bgStats';
 import { trackElevationStats } from './elevation';
 import { AppState as RNAppState, Platform } from 'react-native';
 import {
   applyFix,
   correctBattery,
   obdBattery,
+  carEnergy,
+  ackFastDrop as coreAckFastDrop,
   setObdLive as coreSetObdLive,
   fallbackRoadKm,
   finalConsumption,
@@ -216,10 +219,31 @@ function maybeFetchTemperature() {
   });
 }
 
+let fixHook: (() => Promise<void> | void) | null = null;
+/**
+ * Called after every position, whichever way it came in (the OBD reading uses
+ * it as its clock in the background). Positions reach the app two ways: the
+ * live stream, and the background task, which only runs with "Allow all the
+ * time". Hooking the task alone, as before, did nothing on a phone where the
+ * stream is what keeps coming in the background.
+ */
+export function onFix(cb: () => Promise<void> | void) {
+  fixHook = cb;
+}
+function afterFix() {
+  try {
+    const r = fixHook?.();
+    if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => {});
+  } catch {
+    // never throw from a position callback
+  }
+}
+
 function startWatching() {
   if (watcher) return;
   watcher = startLocationUpdates((c) => {
-    handleFixes([c]);
+    if (inBackground()) bg.streamFixes++;
+    handleFixes([c]).then(afterFix, afterFix);
   });
 }
 
@@ -314,6 +338,26 @@ export function setObdBattery(value: number) {
   return run(async () => {
     if (!state) return;
     obdBattery(state, value, Date.now());
+    await persist(true);
+    notify();
+  });
+}
+
+/** Net energy counted by the car since its counters were last read (kWh). */
+export function addCarEnergy(deltaKwh: number) {
+  return run(async () => {
+    if (!state || state.phase !== 'driving') return;
+    carEnergy(state, deltaKwh, Date.now());
+    await persist(false);
+    notify();
+  });
+}
+
+/** The driver has seen the "battery dropping fast" warning. */
+export function ackFastDrop() {
+  return run(async () => {
+    if (!state?.fastDrop || state.fastDrop.seen) return;
+    coreAckFastDrop(state);
     await persist(true);
     notify();
   });
@@ -430,7 +474,11 @@ export async function discardTrip() {
 // ── Module-scope wiring ────────────────────────────────────────────────────
 
 // Background fixes (also headless on Android) go straight into the tracker.
-defineBackgroundLocationTask((fixes) => handleFixes(fixes));
+defineBackgroundLocationTask(async (fixes) => {
+  if (inBackground()) bg.taskFixes += fixes.length;
+  await handleFixes(fixes);
+  afterFix();
+});
 
 // Save immediately when the app is backgrounded, and re-sync on return.
 RNAppState.addEventListener('change', (st) => {

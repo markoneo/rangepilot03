@@ -4,6 +4,8 @@
   <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
   <!-- the floating range bubble over other apps -->
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+  <!-- the app is drawn upright, but phones and tablets that only report a landscape screen may install it too -->
+  <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
 
   <application>
     <meta-data
