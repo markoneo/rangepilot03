@@ -226,7 +226,7 @@
     "No adapter chosen. Pair it in the phone's Bluetooth settings first.": 'Vmesnik ni izbran. Najprej ga seznanite v nastavitvah Bluetooth na telefonu.',
     'Looking at the van…': 'Pregledujem vozilo…', 'The adapter disconnected. Connect again.': 'Vmesnik se je odklopil. Povežite znova.', 'The adapter disconnected.': 'Vmesnik se je odklopil.',
     'The van did not answer. Is the ignition on?': 'Vozilo ne odgovarja. Je vžig vključen?', 'This adapter is not supported here (it may be a Bluetooth 3.0 adapter).': 'Ta vmesnik tukaj ni podprt (morda je vmesnik Bluetooth 3.0).',
-    '2.1 diesel (OM651)': '2.1 dizel (OM651)', '2.0 diesel (OM654)': '2.0 dizel (OM654)', 'Battery voltage low with the engine running. Charging system.': 'Napetost akumulatorja je nizka pri delujočem motorju. Polnilni sistem.', 'Charging voltage too high. Alternator regulator.': 'Polnilna napetost je previsoka. Regulator alternatorja.', 'AdBlue level': 'Nivo AdBlue', 'AdBlue tank level': 'Nivo v rezervoarju AdBlue', 'AdBlue low. Refill soon.': 'Nizek nivo AdBlue. Kmalu dolijte.', 'Fuel use, this drive': 'Poraba, ta vožnja', 'Fuel rate': 'Pretok goriva',
+    '2.1 diesel (OM651)': '2.1 dizel (OM651)', '2.0 diesel (OM654)': '2.0 dizel (OM654)', 'No exhaust reading': 'Ni odčitka izpuha', 'Engine off? The alert continues when the readings return.': 'Motor ugasnjen? Opozorilo se nadaljuje, ko se odčitki vrnejo.', 'Battery voltage low with the engine running. Charging system.': 'Napetost akumulatorja je nizka pri delujočem motorju. Polnilni sistem.', 'Charging voltage too high. Alternator regulator.': 'Polnilna napetost je previsoka. Regulator alternatorja.', 'AdBlue level': 'Nivo AdBlue', 'AdBlue tank level': 'Nivo v rezervoarju AdBlue', 'AdBlue low. Refill soon.': 'Nizek nivo AdBlue. Kmalu dolijte.', 'Fuel use, this drive': 'Poraba, ta vožnja', 'Fuel rate': 'Pretok goriva',
     'Average fuel consumption since the app connected': 'Povprečna poraba goriva od povezave z aplikacijo', 'Engine fuel rate': 'Pretok goriva v motor', '250–450 at idle, up to 2,000 under load': '250–450 v prostem teku, do 2000 pod obremenitvijo', 'about 1.0 at idle, up to 3.2 under load': 'približno 1,0 v prostem teku, do 3,2 pod obremenitvijo', 'refill below 15': 'dolijte pod 15', '250–480 when warm, higher in regeneration': '250–480 pri ogretem motorju, višje med regeneracijo', 'powertrain': 'pogonski sklop',
     'Exhaust temperature is read from the AdBlue unit on this engine, and regeneration is recognised from it. This is a test version: the alert has not yet been checked against a real regeneration. This van does not give DPF pressure.': 'Pri tem motorju temperaturo izpuha beremo iz krmilnika AdBlue in po njej prepoznamo regeneracijo. To je testna različica: opozorilo še ni preverjeno ob resnični regeneraciji. To vozilo ne daje tlaka DPF.', 'engine not in the app yet': 'motor še ni v aplikaciji',
     'Regeneration is recognised from exhaust temperature on this engine. This is a test version: the alert has not yet been checked against a real regeneration.': 'Pri tem motorju regeneracijo prepoznamo po temperaturi izpuha. To je testna različica: opozorilo še ni preverjeno ob resnični regeneraciji.',
@@ -487,6 +487,7 @@
       regen: (v) => (v.exh2 != null && v.exh2 >= 480) || (v.exh1 != null && v.exh1 >= 600) ? true : (v.exh1 == null && v.exh2 == null ? null : false),
       note: 'Regeneration is recognised from exhaust temperature on this engine. This is a test version: the alert has not yet been checked against a real regeneration.',
     },
+    // With the engine off the AdBlue unit answers about 65,000 for both ("no reading"), which is not a temperature.
     // V-Class 2.0: the engine unit refuses numbered values. The AdBlue unit (7E4) gives two exhaust temperatures,
     // seen at 355-458 °C on a motorway drive (17 Dec 2026). No regeneration has been seen yet: the limit is an estimate.
     om654: {
@@ -495,8 +496,8 @@
       mark: 560,
       match: (sw) => /654/.test(sw),
       values: [
-        { key: 'exh1', main: true, id: '2000', pro: 'Exhaust gas temperature, sensor 1', name: 'Exhaust temp 1', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 520, normal: '250–480 when warm, higher in regeneration', check: (v) => (v > 750 ? 'Exhaust very hot. Ease off and let it cool before switching off.' : null) },
-        { key: 'exh2', main: true, id: '2009', pro: 'Exhaust gas temperature, sensor 2', name: 'Exhaust temp 2', unit: '°C', f: (b) => u16(b) / 10 - 273.15, test: true, hot: 520, normal: '250–480 when warm, higher in regeneration', check: (v) => (v > 750 ? 'Exhaust very hot. Ease off and let it cool before switching off.' : null) },
+        { key: 'exh1', main: true, id: '2000', pro: 'Exhaust gas temperature, sensor 1', name: 'Exhaust temp 1', unit: '°C', f: (b) => u16(b) / 10 - 273.15, max: 1100, test: true, hot: 520, normal: '250–480 when warm, higher in regeneration', check: (v) => (v > 750 ? 'Exhaust very hot. Ease off and let it cool before switching off.' : null) },
+        { key: 'exh2', main: true, id: '2009', pro: 'Exhaust gas temperature, sensor 2', name: 'Exhaust temp 2', unit: '°C', f: (b) => u16(b) / 10 - 273.15, max: 1100, test: true, hot: 520, normal: '250–480 when warm, higher in regeneration', check: (v) => (v > 750 ? 'Exhaust very hot. Ease off and let it cool before switching off.' : null) },
         // standard values this van gives (scaling as the standard defines it); AdBlue level comes from the AdBlue unit
         { key: 'adblue', main: true, p: '85', from: '7E4', pro: 'AdBlue tank level', name: 'AdBlue level', unit: '%', f: (b) => b[5] / 2.55, slow: true, normal: 'refill below 15', check: (v) => (v < 10 ? 'AdBlue low. Refill soon.' : null) },
         { key: 'rail', main: true, p: '6D', pro: 'Fuel rail pressure', name: 'Fuel pressure', unit: 'bar', f: (b) => (b[3] * 256 + b[4]) / 10, normal: '250–450 at idle, up to 2,000 under load', check: (v, c) => (v > 2300 ? 'Fuel pressure too high. Pressure regulator or sensor.' : c.idle && c.warm && v < 180 ? 'Low at idle. Fuel filter, fuel supply or pressure regulator.' : c.idle && c.warm && v > 600 ? 'High at idle. Pressure regulator or sensor.' : null) },
@@ -684,6 +685,7 @@
     const el = $('regen'), state = profile.regen(now);
     if (regenOn) { el.className = 'on'; el.innerHTML = `<b>Regeneration running</b><span>Keep the engine on and keep driving. ${Math.max(1, Math.round((Date.now() - regenStart) / 60000))} min so far.</span>`; }
     else if (lastEnd && Date.now() - lastEnd < 10 * 60000) { el.className = 'done'; el.innerHTML = '<b>Regeneration finished</b><span>Safe to switch off.</span>'; }
+    else if (state === null && profile !== PROFILES.generic) { el.className = ''; el.innerHTML = '<b>No exhaust reading</b><span>Engine off? The alert continues when the readings return.</span>'; }
     else if (state === null) { el.className = ''; el.innerHTML = '<b>No regeneration alert</b><span>Not available for this van yet.</span>'; }
     else { el.className = ''; el.innerHTML = '<b>No regeneration running</b><span>Safe to switch off.</span>'; }
     $('recInfo').textContent = `${record.rows.length} readings kept on this phone, ${record.regens.length} regeneration${record.regens.length === 1 ? '' : 's'} and ${record.warnings.length} warning${record.warnings.length === 1 ? '' : 's'} seen.`;
@@ -710,8 +712,9 @@
     $('warns').innerHTML = on.length ? `<h2>${on.length === 1 ? 'Warning' : 'Warnings'}</h2>` + on.map((d) => `<div><b>${esc(d.name)}: ${fmt(now[d.key], d.d)} ${d.unit}</b><span>${esc(warn[d.key].msg)}</span></div>`).join('') : '';
   }
   function judge() {
-    const state = profile.regen(now);
-    if (state === null) return;
+    let state = profile.regen(now);
+    // no exhaust reading (engine off): nothing to judge, but an alert that was on runs out like after cooling
+    if (state === null) { if (!regenOn) return; state = false; }
     if (state) { hotRounds++; coolRounds = 0; } else { coolRounds++; hotRounds = 0; }
     // two hot readings in a row start the alert; it ends after the exhaust has stayed cooler for a while
     if (!regenOn && hotRounds >= 2) { regenOn = true; sessionRegens++; regenStart = Date.now(); record.regens.push({ start: new Date().toISOString() }); beep(3); }
@@ -746,7 +749,11 @@
             continue;
           }
           const a = (await ask(profile.unit || engine, `22${d.id}`, 2500)).hex;
-          if (a.startsWith(`62${d.id}`)) note(d.key, d.f(bytesOf(a.slice(6))));
+          if (a.startsWith(`62${d.id}`)) {
+            const v = d.f(bytesOf(a.slice(6)));
+            // a unit's "no reading" marker decodes to an impossible value: it is not a reading, and the last one is dropped
+            if (d.max != null && v > d.max) { delete now[d.key]; delete seen[d.key]; } else note(d.key, v);
+          }
           await sleep(25);
         }
         history.push({ t: Date.now(), exh1: now.exh1, exh2: now.exh2, boost: now.boost, rail: now.rail, dpfp: now.dpfp }); if (history.length > 900) history.splice(0, 200);
