@@ -595,6 +595,7 @@
   // both units in one log, to catch a regeneration: whatever changes when it starts shows up beside engine speed
   $('watchregen').onclick = () => driveLog('Regeneration watch', [...PRESET_SCR.map((id) => `7E4:${id}`), ...PRESET_CPC.map((id) => `7E5:${id}`)]);
   const driveLog = (label, preset, from) => run(label, async () => {
+    try { const old = localStorage.getItem('mb_drive_log'); if (old && old.length > 2000) localStorage.setItem('mb_drive_log_prev', old); } catch {}
     const { engine, before, found } = await begin();
     if (from && !found.includes(from)) throw new Error(`Unit ${from} did not answer the standard question, so it is not read.`);
     const src = from || engine;
@@ -612,7 +613,7 @@
     const last = {}, text = {};
     let missed = 0, round = 0;
     const started = Date.now();
-    while (!stopAsked && missed < 6 && Date.now() - started < 4 * 3600 * 1000) {
+    while (!stopAsked && missed < 6 && Date.now() - started < 12 * 3600 * 1000) {
       const changed = [];
       for (const p of have) {
         if (stopAsked) break;
