@@ -80,6 +80,8 @@
     <button id="deep" class="second">Deep read of the engine unit (about 30 minutes)</button>
     <button id="drive" class="second">Drive log (runs until Stop)</button>
     <button id="inj" class="second">Injector and turbo log, 2.1 engine (runs until Stop)</button>
+    <button id="watchregen" class="second">V-Class 2.0: regeneration watch, AdBlue and powertrain units together (runs until Stop)</button>
+    <button id="find" class="second">Look for hidden units (about 2 minutes)</button>
     <button id="scr" class="second">Drive log with the AdBlue unit, V-Class 2.0 engine (runs until Stop)</button>
     <button id="cpc" class="second">Drive log with the powertrain unit, V-Class 2.0 engine (runs until Stop)</button>
     <button id="stop" class="stop" hidden>Stop</button>
@@ -91,6 +93,7 @@
         <div><label for="blocks">Blocks</label><input id="blocks" placeholder="01,02,10" autocapitalize="characters" autocomplete="off"></div>
       </div>
       <button id="adv" class="second">Read these blocks</button>
+      <button id="whole" class="second">Look through the whole unit (up to 30 minutes)</button>
       <p class="note">Only a unit that answers the standard question is read.</p>
     </details>
   </div>
@@ -360,7 +363,7 @@
   }
 
   // ---- running a read ----------------------------------------------------
-  const BUTTONS = ['quick', 'deep', 'drive', 'inj', 'scr', 'cpc', 'adv'];
+  const BUTTONS = ['quick', 'deep', 'drive', 'inj', 'watchregen', 'find', 'scr', 'cpc', 'adv', 'whole'];
   async function run(label, body) {
     if (busy) return;
     busy = true; stopAsked = false;
@@ -516,6 +519,52 @@
     }
     scan('Engine unit, whole unit looked through', ids, '7E0', true);
   };
+  $('whole').onclick = () => {
+    const unit = $('unit').value.trim().toUpperCase();
+    if (!/^7E[0-7]$/.test(unit)) { status('Give a unit (7E0 to 7E7).', 'bad'); return; }
+    const ids = [];
+    for (let b = 0; b < 256; b++) for (const i of [0, 1, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80, 0x90, 0xA0, 0xB0, 0xC0, 0xD0, 0xE0, 0xF0]) {
+      const id = hx(b * 256 + i, 4);
+      if (!SKIP.has(id)) ids.push(id);
+    }
+    scan(`Unit ${unit}, whole unit looked through`, ids, unit, true);
+  };
+
+  /**
+   * Looks for units that do not show themselves in the standard read, and for other read requests the engine unit
+   * answers. Read requests only, each asked once: identity questions to all units at once; the part number from the
+   * standard addresses that stayed silent; the standard counters and monitor status (09, 01).
+   * The serial number (0902 in full, F190) is never asked here.
+   */
+  $('find').onclick = () => run('Looking for hidden units', async () => {
+    status('Reading… keep this page open.');
+    const { found, engine, before } = await begin();
+    const seen = new Set();
+    const note = (raw) => { for (const t of raw.split(/\s+/)) { const m = t.match(/^([0-7][0-9A-F]{2})[0-9A-F]{4,}$/); if (m) seen.add(m[1]); } };
+    lines.push('identity questions to all units at once');
+    for (const id of ['F100', 'F111', 'F150', 'F187', 'F197']) {
+      if (stopAsked) break;
+      const r = await ask('7DF', `22${id}`, 5000); note(r.raw);
+      lines.push(`> 22${id}  < ${r.raw}`); show(); await sleep(150);
+    }
+    lines.push('', 'standard unit addresses that stayed silent: identity');
+    for (let i = 0; i < 8 && !stopAsked; i++) {
+      const unit = `7E${i}`;
+      if (found.includes(unit)) continue;
+      const r = await ask(unit, '22F111', 2500); note(r.raw);
+      lines.push(`> ${unit} 22F111  < ${r.raw}`); show(); await sleep(100);
+    }
+    const known = new Set(found.map((u) => hx(parseInt(u, 16) + 8, 3)));
+    lines.push('', `answering addresses: ${[...seen].sort().join(', ') || 'none'}`, `not in the standard read: ${[...seen].filter((r) => !known.has(r)).sort().join(', ') || 'none'}`);
+    lines.push('', 'standard counters and monitor status, from all units');
+    for (const q of ['0900', '090B', '0101', '0141']) {
+      if (stopAsked) break;
+      const r = await ask('7DF', q, 4000);
+      lines.push(`> ${q}  < ${r.raw}`); show(); await sleep(120);
+    }
+    await end(before);
+  });
+
   $('adv').onclick = () => {
     const unit = $('unit').value.trim().toUpperCase();
     const blocks = $('blocks').value.toUpperCase().split(/[\s,;]+/).filter((b) => /^[0-9A-F]{2}$/.test(b)).slice(0, 8);
@@ -543,6 +592,8 @@
   const PRESET_SCR = '2000200120022003200420052006200720082009201020114001400240034004400640074008'.replace(/[^0-9A-F]/g, '').match(/.{4}/g);
   $('scr').onclick = () => driveLog('Drive log with the AdBlue unit', PRESET_SCR, '7E4');
   $('cpc').onclick = () => driveLog('Drive log with the powertrain unit', PRESET_CPC, '7E5');
+  // both units in one log, to catch a regeneration: whatever changes when it starts shows up beside engine speed
+  $('watchregen').onclick = () => driveLog('Regeneration watch', [...PRESET_SCR.map((id) => `7E4:${id}`), ...PRESET_CPC.map((id) => `7E5:${id}`)]);
   const driveLog = (label, preset, from) => run(label, async () => {
     const { engine, before, found } = await begin();
     if (from && !found.includes(from)) throw new Error(`Unit ${from} did not answer the standard question, so it is not read.`);
@@ -550,7 +601,7 @@
     const have = (await supported(engine)).filter((p) => LOG_PIDS.includes(p));
     let extra = [];
     // of the values the deep read found, the blocks that hold measurements (the rest are settings and tables)
-    if (preset) extra = preset; else try { extra = Object.entries(JSON.parse(localStorage.getItem(store(engine)) || '{}')).filter(([id, n]) => n <= 4 && FOLLOW.test(id)).map(([id]) => id).sort().slice(0, 240); } catch {}
+    if (preset) extra = preset.filter((id) => !id.includes(':') || found.includes(id.split(':')[0])); else try { extra = Object.entries(JSON.parse(localStorage.getItem(store(engine)) || '{}')).filter(([id, n]) => n <= 4 && FOLLOW.test(id)).map(([id]) => id).sort().slice(0, 240); } catch {}
     lines.push('', `unit ${engine}: standard values followed: ${have.join(' ') || 'none'}`, `values from the deep read followed: ${extra.length}${from ? ` (asked from unit ${from})` : ''}`);
     if (!have.length && !extra.length) throw new Error('This van reports none of the values the log follows.');
     // asking the engine unit directly is quicker; used only if it answers that way
@@ -573,8 +624,11 @@
       // the values found by the deep read
       for (const id of extra) {
         if (stopAsked || missed >= 6) break;
-        const a = (await ask(src, `22${id}`, 2500)).hex;
-        if (a.startsWith(`62${id}`) && last[id] !== a.slice(6)) { last[id] = a.slice(6); changed.push(`${id}=${a.slice(6)}`); }
+        // "7E4:2000" names the unit a value is asked from; shown as 2000@4
+        const [u, d] = id.includes(':') ? id.split(':') : [src, id];
+        const key = id.includes(':') ? `${d}@${u[2]}` : id;
+        const a = (await ask(u, `22${d}`, 2500)).hex;
+        if (a.startsWith(`62${d}`) && last[key] !== a.slice(6)) { last[key] = a.slice(6); changed.push(`${key}=${a.slice(6)}`); }
         await sleep(30);
       }
       if (changed.length) lines.push(`${new Date().toTimeString().slice(0, 8)} ${changed.join(' ')}`);
