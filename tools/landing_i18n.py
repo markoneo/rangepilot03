@@ -40,7 +40,6 @@ T = [
     ('<small>Download on the</small>', '<small>Prenesite v</small>', '<small>Descarcă din</small>', '<small>Изтеглете от</small>'),
     ('aria-label="Google Play — coming soon"', 'aria-label="Google Play — kmalu"', 'aria-label="Google Play — în curând"', 'aria-label="Google Play — очаквайте скоро"'),
     ('aria-label="Download Range Pilot on the App Store"', 'aria-label="Prenesite Range Pilot v App Store"', 'aria-label="Descarcă Range Pilot din App Store"', 'aria-label="Изтеглете Range Pilot от App Store"'),
-    ('iPhone app: not yet available in EU countries.', 'Aplikacija za iPhone: v državah EU še ni na voljo.', 'Aplicația pentru iPhone: încă nu este disponibilă în țările UE.', 'Приложение за iPhone: все още не е налично в страните от ЕС.'),
     ('No account, no card, no hardware. Works with any electric car when you set the battery % yourself.',
      'Brez računa, brez kartice, brez dodatne opreme. Deluje z vsakim električnim avtom, če % baterije nastavite sami.',
      'Fără cont, fără card, fără echipament. Funcționează cu orice mașină electrică atunci când setezi singur % bateriei.',
