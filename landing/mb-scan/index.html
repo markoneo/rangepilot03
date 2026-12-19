@@ -557,7 +557,9 @@
     const known = new Set(found.map((u) => hx(parseInt(u, 16) + 8, 3)));
     lines.push('', `answering addresses: ${[...seen].sort().join(', ') || 'none'}`, `not in the standard read: ${[...seen].filter((r) => !known.has(r)).sort().join(', ') || 'none'}`);
     lines.push('', 'standard counters and monitor status, from all units');
-    for (const q of ['0900', '090B', '0101', '0141']) {
+    // 8B is the standard regeneration status, 78/79 exhaust temperatures, 7A/7B filter pressure, 7C filter temperature.
+    // The van does not list them, but a unit sometimes answers a value it does not list: each is asked once.
+    for (const q of ['0900', '090B', '0101', '0141', '018B', '0178', '0179', '017A', '017B', '017C']) {
       if (stopAsked) break;
       const r = await ask('7DF', q, 4000);
       lines.push(`> ${q}  < ${r.raw}`); show(); await sleep(120);
