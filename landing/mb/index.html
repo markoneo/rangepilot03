@@ -730,8 +730,11 @@
           if (a.startsWith(`41${d.p}`)) { note(d.key, d.f(bytesOf(a.slice(4)))); missed = 0; dead[d.key] = 0; }
           else if (d.slow) dead[d.key] = (dead[d.key] || 0) + 1; else missed++;
         }
+        // engine not turning: another unit (AdBlue) is left alone, so it can shut down undisturbed after the key is off
+        const turning = seen.rpm && Date.now() - seen.rpm < 25000 && now.rpm > 300;
         for (const d of profile.values) {
           if (d.derived || (d.slow && round % 10)) continue;
+          if (!turning && (profile.unit || d.from)) continue;
           if (d.p) { // a standard value, from the engine unit or the unit named
             const a = await stdOf(d.from || engine, d.p, 2500);
             if (a.startsWith(`41${d.p}`)) note(d.key, d.f(bytesOf(a.slice(4))));
