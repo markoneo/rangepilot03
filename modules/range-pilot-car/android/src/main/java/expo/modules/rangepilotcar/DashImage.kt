@@ -34,6 +34,9 @@ object DashImage {
   private const val YELLOW = 0xFFFFB02E.toInt()
   private const val BAR_OFF = 0xFF33383E.toInt()
   private const val COLD = 0xFF7DD3FC.toInt()
+  private const val BG_NEW = 0xFF0E0F11.toInt()
+  private const val GREEN_NEW = 0xFF3DF2A0.toInt()
+  private const val YELLOW_NEW = 0xFFF5C04A.toInt()
 
   private const val FAR = 0xFF1C212A.toInt()
   private const val SNOW = 0xFF323A47.toInt()
@@ -57,19 +60,34 @@ object DashImage {
     return Color.rgb(r, g, bl)
   }
 
+  /** The new design's ring colour: bright green, amber when low, red near empty. */
+  private fun ringColorNew(usablePct: Double): Int {
+    if (usablePct >= 40) return GREEN_NEW
+    if (usablePct >= 20) return mix(YELLOW_NEW, GREEN_NEW, (usablePct - 20) / 20)
+    if (usablePct >= 5) return mix(RED, YELLOW_NEW, (usablePct - 5) / 15)
+    return RED
+  }
+
   /** Green when the arrival is comfortable, yellow below the reserve, red when the battery would be empty. */
   fun arrivalColor(arrivalPct: Double, status: String): Int {
     return if (arrivalPct <= 0.0) RED else if (status == "ok") GREEN else YELLOW
   }
 
   /**
+   * A thin ring filled by the battery %, with the range as the big thin number
+   * inside it, like the phone's new drive screen.
+   *
+   * @param rangeKm the number in the middle
+   * @param reservePct shown under the number ("Range to 10% reserve")
    * @param usablePct battery above the reserve: the colour of the ring
-   * @param speedBand 0..3, see [speedBand]
+   * @param speedBand kept for the caller; the picture no longer changes with speed
    */
   fun draw(
+    rangeKm: Long,
+    reservePct: Int,
     batteryPct: Long,
     usablePct: Double,
-    speedBand: Int,
+    @Suppress("UNUSED_PARAMETER") speedBand: Int,
     charging: Boolean,
     battTemp: String = "",
     battTone: String = ""
@@ -78,7 +96,9 @@ object DashImage {
     val c = Canvas(bmp)
     c.scale(PIXELS / SIZE.toFloat(), PIXELS / SIZE.toFloat())
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    val light = Typeface.create("sans-serif-light", Typeface.NORMAL)
+    val regular = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+    val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     val w = SIZE.toFloat()
 
     // dark tile, so everything reads the same on a light (day) car theme
@@ -86,18 +106,16 @@ object DashImage {
     clip.addRoundRect(RectF(0f, 0f, w, w), 80f, 80f, Path.Direction.CW)
     c.save()
     c.clipPath(clip)
-    c.drawColor(BG)
-    c.translate(0f, 120f)
-    landscape(c, p, FADE[Math.max(0, Math.min(3, speedBand))])
+    c.drawColor(BG_NEW)
     c.restore()
 
     val cx = w / 2
     val cy = w / 2
-    val r = 370f
-    val color = RingImage.ringColor(usablePct)
+    val r = 420f
+    val color = ringColorNew(usablePct)
     val oval = RectF(cx - r, cy - r, cx + r, cy + r)
     p.style = Paint.Style.STROKE
-    p.strokeWidth = 76f
+    p.strokeWidth = 24f
     p.strokeCap = Paint.Cap.BUTT
     p.color = TRACK
     c.drawArc(oval, 0f, 360f, false, p)
@@ -109,40 +127,56 @@ object DashImage {
       p.strokeCap = Paint.Cap.BUTT
     }
 
-    // "49%" in the middle, the % sign smaller
+    // "263 km" in the middle: thin number, small unit; never wider than the ring
     p.style = Paint.Style.FILL
-    p.typeface = bold
-    p.color = TEXT
     p.textAlign = Paint.Align.LEFT
-    val number = pct.toString()
-    p.textSize = if (number.length >= 3) 250f else 310f
-    val nw = p.measureText(number)
-    val big = p.textSize
-    p.textSize = big * 0.46f
-    val sw = p.measureText("%")
-    val left = cx - (nw + sw + 8f) / 2
-    val base = cy + big * 0.35f
-    c.drawText("%", left + nw + 8f, base, p)
+    val number = Math.max(0L, rangeKm).toString()
+    var big = 300f
+    var nw = 0f
+    var uw = 0f
+    while (true) {
+      p.typeface = light
+      p.textSize = big
+      nw = p.measureText(number)
+      p.typeface = regular
+      p.textSize = big * 0.28f
+      uw = p.measureText("km")
+      if (nw + uw + 14f <= 640f || big <= 150f) break
+      big -= 10f
+    }
+    val left = cx - (nw + uw + 14f) / 2
+    val base = cy + big * 0.22f
+    p.typeface = light
     p.textSize = big
+    p.color = TEXT
     c.drawText(number, left, base, p)
-    if (battTemp.isEmpty()) {
-      if (charging) bolt(c, p, cx - 55f, cy + 170f, 110f, GREEN)
-      return bmp
-    }
-    // battery temperature in the lower part of the ring, in its colour; the charging bolt moves up beside the number's foot
-    if (charging) bolt(c, p, cx - 36f, cy + 118f, 72f, GREEN)
-    p.typeface = bold
+    p.typeface = regular
+    p.textSize = big * 0.28f
+    c.drawText("km", left + nw + 14f, base, p)
+
+    // charging bolt above the number
+    if (charging) bolt(c, p, cx - 44f, base - big * 0.74f - 100f, 88f, color)
+
+    // what the number means
+    p.typeface = regular
     p.textAlign = Paint.Align.CENTER
-    p.color = when (battTone) {
-      "cold" -> COLD
-      "warm" -> AMBER
-      "hot" -> RED
-      else -> GREEN
+    p.color = DIM
+    p.textSize = 50f
+    c.drawText(if (reservePct > 0) "Range to $reservePct% reserve" else "Range", cx, base + 84f, p)
+
+    // battery temperature under it, in its colour
+    if (battTemp.isNotEmpty()) {
+      p.typeface = medium
+      p.color = when (battTone) {
+        "cold" -> COLD
+        "warm" -> AMBER
+        "hot" -> RED
+        else -> GREEN_NEW
+      }
+      p.textSize = 66f
+      while (p.measureText(battTemp) > 520f && p.textSize > 40f) p.textSize -= 2f
+      c.drawText(battTemp, cx, base + 178f, p)
     }
-    p.textSize = 58f
-    // never wider than the ring leaves room for at that height
-    while (p.measureText(battTemp) > 430f && p.textSize > 36f) p.textSize -= 2f
-    c.drawText(battTemp, cx, cy + 252f, p)
     p.textAlign = Paint.Align.LEFT
     return bmp
   }

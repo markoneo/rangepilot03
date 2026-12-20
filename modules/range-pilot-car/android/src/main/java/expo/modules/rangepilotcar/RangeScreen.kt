@@ -120,11 +120,12 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
       }
       // The numbers are the car's own text rows; the picture beside them is the battery ring.
       val toText = if (reserve > 0) "to $reserve% reserve" else "to 0%"
+      // The range is the big number in the picture; the battery % is the first row.
       pane.addRow(
         row(
-          "$range km range",
-          toText + " · battery " + battery + "%" + (if (state.charging) " · charging" else "") +
-            (if (!state.obd && state.driving) " (estimated)" else "")
+          "Battery $battery%",
+          (if (state.charging) "charging" else if (!state.obd && state.driving) "estimated" else if (state.obd) "live from the car" else "set on the phone") +
+            " · range " + toText
         )
       )
       if (to != null && showTo) {
@@ -149,7 +150,7 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
         pane.addRow(row(Math.round(state.drivenKm).toString() + " km driven", "this drive · " + duration(state.drivenMin)))
       }
       if (carContext.carAppApiLevel >= 4) {
-        val icon = dash(battery, state.usable, state.speedBand, state.charging, state.battTemp, state.battTone)
+        val icon = dash(range, reserve, battery, state.usable, state.speedBand, state.charging, state.battTemp, state.battTone)
         if (icon != null) pane.setImage(icon)
       }
 
@@ -259,11 +260,11 @@ class RangeScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycle
   }
 
   /** The picture; drawn again only when what it shows has changed. */
-  private fun dash(battery: Long, usable: Double, speedBand: Int, charging: Boolean, battTemp: String, battTone: String): CarIcon? {
-    val k = battery.toString() + "|" + RingImage.ringColor(usable) + "|" + speedBand + "|" + charging + "|" + battTemp + "|" + battTone
+  private fun dash(range: Long, reserve: Int, battery: Long, usable: Double, speedBand: Int, charging: Boolean, battTemp: String, battTone: String): CarIcon? {
+    val k = range.toString() + "|" + reserve + "|" + battery + "|" + RingImage.ringColor(usable) + "|" + charging + "|" + battTemp + "|" + battTone
     if (k == imageKey && image != null) return image
     return try {
-      val icon = CarIcon.Builder(IconCompat.createWithBitmap(DashImage.draw(battery, usable, speedBand, charging, battTemp, battTone))).build()
+      val icon = CarIcon.Builder(IconCompat.createWithBitmap(DashImage.draw(range, reserve, battery, usable, speedBand, charging, battTemp, battTone))).build()
       image = icon
       imageKey = k
       icon
