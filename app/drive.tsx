@@ -15,7 +15,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { keepScreenOn, allowScreenOff } from '@/utils/screenAwake';
-import { ChevronDown, Pause, Play, Flag, Zap, MapPinOff, MapPin, X, Sparkles, Search, Snowflake, Thermometer, Power, Minus, Plus, Navigation } from 'lucide-react-native';
+import { ChevronDown, Pause, Play, Flag, Zap, MapPinOff, MapPin, X, Sparkles, Search, Snowflake, Thermometer, Power, Minus, Plus, Navigation, BatteryCharging, Check, ChevronRight } from 'lucide-react-native';
 import { COLD_LIMIT_C, coldNoteSeenToday, markColdNoteSeen } from '@/utils/weather';
 import { ColdChip, COLD_BLUE } from '@/components/ColdChip';
 import { BatteryTempChip, batteryTempColor } from '@/components/BatteryTempChip';
@@ -471,14 +471,66 @@ export default function DriveScreen() {
               ]}
             />
           </View>
+          {obdLive ? (
+            <View style={styles.pairRow}>
+              <View style={[styles.pair, styles.pairDivider]}>
+                <BatteryCharging size={30} color={C.green} strokeWidth={1.5} />
+                <View>
+                  <Text style={styles.pairValue}>{shownBattery.toFixed(shownBattery % 1 ? 1 : 0)}%</Text>
+                  <Text style={styles.pairLabel}>Battery</Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                style={styles.pair}
+                disabled={!batt}
+                onPress={() => setBattOpen(true)}
+                activeOpacity={0.7}
+                accessibilityLabel="Battery temperature"
+              >
+                <Thermometer size={28} color={C.green} strokeWidth={1.6} />
+                <View>
+                  <Text style={styles.pairValue}>
+                    {packTemp ? `${batt ? batt.shown : packTemp.low}°C` : '–'}
+                    {packTemp ? (
+                      <Text style={[styles.pairStatus, { color: batt ? batteryTempColor(batt.tone, batt.shown) : C.green }]}>
+                        {'  '}
+                        {batt ? batt.label.toUpperCase() : 'OK'}
+                      </Text>
+                    ) : null}
+                  </Text>
+                  <Text style={styles.pairLabel}>Battery temp</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.matchRow}>
+              <TouchableOpacity
+                style={styles.matchBtn}
+                onPress={() => stepBattery(-1)}
+                onLongPress={() => stepBattery(-5)}
+                activeOpacity={0.7}
+                accessibilityLabel="Battery minus one percent"
+              >
+                <Minus size={22} color={C.text} strokeWidth={1.8} />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setBatterySheet(true)} activeOpacity={0.7} style={{ alignItems: 'center', minWidth: 130 }}>
+                <Text style={styles.matchValue}>{Math.round(shownBattery)}%</Text>
+                <Text style={styles.pairLabel}>Battery · match your car</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.matchBtn}
+                onPress={() => stepBattery(1)}
+                onLongPress={() => stepBattery(5)}
+                activeOpacity={0.7}
+                accessibilityLabel="Battery plus one percent"
+              >
+                <Plus size={22} color={C.text} strokeWidth={1.8} />
+              </TouchableOpacity>
+            </View>
+          )}
           {cold && !batt && (
             <View style={{ marginTop: 10 }}>
               <ColdChip tempC={snap.outsideTempC!} onPress={() => setColdOpen(true)} />
-            </View>
-          )}
-          {batt && (
-            <View style={{ marginTop: 10 }}>
-              <BatteryTempChip label={batt.label} shown={batt.shown} tone={batt.tone} onPress={() => setBattOpen(true)} />
             </View>
           )}
         </View>
@@ -487,13 +539,26 @@ export default function DriveScreen() {
         <View style={styles.stats4}>
           <Stat4 value={paused ? '–' : String(Math.round(snap.speedKmh))} unit="km/h" label="Speed" />
           <Stat4 value={snap.distanceKm >= 100 ? snap.distanceKm.toFixed(0) : snap.distanceKm.toFixed(1)} unit="km" label="Driven" />
-          <Stat4 value={(obdLive && snap.recentConsumption != null ? snap.recentConsumption : snap.consumption).toFixed(1)} unit="" label="kWh/100 km" />
+            <Stat4
+              value={
+                carCons
+                  ? snap.carNowCons != null
+                    ? snap.carNowCons.toFixed(1)
+                    : '–'
+                  : (obdLive && snap.recentConsumption != null ? snap.recentConsumption : snap.consumption).toFixed(1)
+              }
+              unit=""
+              label={carCons && snap.carAvgCons != null ? `avg ${snap.carAvgCons.toFixed(1)}` : 'kWh/100 km'}
+              onPress={() => setConsSheet(true)}
+            />
           <Stat4 value={kmPer10.toFixed(0)} unit="km" label="per 10%" last />
         </View>
 
         {/* Reserve: range to 10 %, to 20 %, or to empty */}
+        <View style={styles.reserveCard}>
+          <Text style={styles.reserveTitle}>Battery reserve</Text>
         <View style={styles.seg} accessibilityRole="radiogroup">
-          {RESERVE_OPTIONS.map((v) => {
+          {[...RESERVE_OPTIONS].sort((a, b) => a - b).map((v) => {
             const on = snap.reservePercent === v;
             return (
               <TouchableOpacity
@@ -513,109 +578,8 @@ export default function DriveScreen() {
             );
           })}
         </View>
-
-        {/* Battery · OBD on/off · consumption */}
-        <View style={styles.trio}>
-          <TouchableOpacity
-            style={styles.tile}
-            onPress={() => setBatterySheet(true)}
-            disabled={obdLive}
-            activeOpacity={0.8}
-            accessibilityLabel={`Battery ${shownBattery.toFixed(1)} percent${obdLive ? ', live from your car' : ', tap to set'}`}
-          >
-            <Text style={styles.tileTitle}>Battery</Text>
-            <BatteryGauge pct={shownBattery} moving={!paused} charging={obd.charging} />
-            {obdLive ? (
-              <Text style={[styles.tileNote, { color: C.green }]} numberOfLines={1}>
-                Live from car
-              </Text>
-            ) : (
-              <View style={styles.pm}>
-                <TouchableOpacity
-                  style={styles.pmBtn}
-                  onPress={() => stepBattery(-1)}
-                  onLongPress={() => stepBattery(-5)}
-                  activeOpacity={0.7}
-                  accessibilityLabel="Battery minus one percent"
-                >
-                  <Minus size={18} color={C.text} strokeWidth={2.6} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.pmBtn}
-                  onPress={() => stepBattery(1)}
-                  onLongPress={() => stepBattery(5)}
-                  activeOpacity={0.7}
-                  accessibilityLabel="Battery plus one percent"
-                >
-                  <Plus size={18} color={C.text} strokeWidth={2.6} />
-                </TouchableOpacity>
-              </View>
-            )}
-          </TouchableOpacity>
-
-          {obdState.supported && (
-            <View style={styles.obdCol}>
-              <TouchableOpacity
-                style={[styles.power, { borderColor: obdTone.ring }]}
-                onPress={onObdButton}
-                activeOpacity={0.8}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: obd.status === 'connected' }}
-                accessibilityLabel="OBD connection"
-              >
-                <Power size={34} color={obdTone.fg} strokeWidth={2.4} />
-              </TouchableOpacity>
-              <Text style={[styles.obdLabel, { color: obdTone.fg }]} numberOfLines={2}>
-                {obdTone.label}
-              </Text>
-            </View>
-          )}
-
-          <TouchableOpacity
-            style={styles.tile}
-            onPress={() => setConsSheet(true)}
-            activeOpacity={0.8}
-            accessibilityLabel="Consumption, tap to change"
-          >
-            <Text style={styles.tileTitle}>{carCons ? 'Consumption now' : 'Consumption'}</Text>
-            {carCons ? (
-              <>
-                <View>
-                  <Text style={styles.consBig} numberOfLines={1} adjustsFontSizeToFit>
-                    {snap.carNowCons != null ? snap.carNowCons.toFixed(1) : snap.carNowKw != null ? snap.carNowKw.toFixed(1) : '–'}
-                  </Text>
-                  <Text style={styles.tileUnit}>{snap.carNowCons != null || snap.carNowKw == null ? 'kWh/100 km' : 'kW'}</Text>
-                </View>
-                <Text style={[styles.tileNote, { color: C.green }]} numberOfLines={1} adjustsFontSizeToFit>
-                  {snap.carAvgCons != null ? `avg ${snap.carAvgCons.toFixed(1)}` : 'avg …'} · {(snap.carKwh ?? 0).toFixed(1)} kWh
-                </Text>
-              </>
-            ) : (
-              <>
-                <View>
-                  <Text style={styles.consBig} numberOfLines={1} adjustsFontSizeToFit>
-                    {(obdLive && snap.recentConsumption != null ? snap.recentConsumption : snap.consumption).toFixed(1)}
-                  </Text>
-                  <Text style={styles.tileUnit}>kWh/100 km</Text>
-                </View>
-                <Text
-                  style={[styles.tileNote, { color: obdLive && snap.recentConsumption != null ? C.green : C.textDim }]}
-                  numberOfLines={1}
-                >
-                  {obdLive
-                    ? snap.recentConsumption != null
-                      ? 'from car'
-                      : 'measuring…'
-                    : snap.learnConfidence === 'none'
-                      ? 'preset'
-                      : snap.learnConfidence === 'low'
-                        ? 'learning'
-                        : 'learned'}
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
         </View>
+
         {obd.error && obd.status !== 'connected' ? <Text style={styles.obdError}>{obd.error}</Text> : null}
         <ObdCarReport />
 
@@ -642,37 +606,73 @@ export default function DriveScreen() {
               km: remaining,
               netM: dest.netM * frac,
             });
+            const st = est.status;
+            const tone = st === 'ok' ? C.btn : st === 'tight' ? C.amber : C.red;
             return (
-              <ArrivalCard
-                place={dest}
-                km={remaining}
-                minutes={dest.minutes * frac}
-                climbM={Math.round(dest.climbM * frac)}
-                descentM={Math.round(dest.descentM * frac)}
-                estimate={est}
-                reservePct={snap.reservePercent}
-                loading={routing}
-                onChange={() => setDestSheet(true)}
-                onClear={() => Trip.setDestination(null)}
-                footer={
-                  // the route itself is driven with Google Maps; this screen stays the range
+              <View style={styles.destCard}>
+                <View style={styles.destTop}>
+                  <View style={[styles.destIcon, { backgroundColor: tone }]}>
+                    {st === 'no' ? <Zap size={20} color="#FFFFFF" /> : <Check size={22} color="#FFFFFF" strokeWidth={2.4} />}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.destTitle}>
+                      {routing ? 'Calculating…' : st === 'ok' ? 'You can make it' : st === 'tight' ? 'You can make it, just' : 'Charge needed'}
+                    </Text>
+                    <Text style={styles.destSub}>
+                      {st === 'no'
+                        ? 'Not enough battery for this trip'
+                        : snap.reservePercent > 0
+                          ? `With ${snap.reservePercent}% reserve kept`
+                          : 'No reserve set'}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={[styles.destPct, { color: st === 'no' ? C.red : C.amber }]}>
+                      {Math.max(-99, Math.round(est.arrivalPct))}%
+                    </Text>
+                    <Text style={styles.destSub}>on arrival</Text>
+                  </View>
+                </View>
+                {st !== 'ok' && est.maxConsumption != null && est.maxConsumption >= 8 && (
+                  <Text style={styles.destHint}>
+                    Keep under {est.maxConsumption.toFixed(1)} kWh/100 km to arrive with {snap.reservePercent}%
+                  </Text>
+                )}
+                <View style={styles.destBottom}>
                   <TouchableOpacity
-                    style={styles.navBtn}
-                    activeOpacity={0.85}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Navigate to ${dest.name} with Google Maps`}
-                    onPress={() => {
-                      tap();
-                      Linking.openURL(
-                        `https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lon}&travelmode=driving`
-                      ).catch(() => {});
-                    }}
+                    style={styles.destPlace}
+                    onPress={() => setDestSheet(true)}
+                    activeOpacity={0.7}
+                    accessibilityLabel={`Destination ${dest.name}, tap to change`}
                   >
-                    <Navigation size={18} color={C.onAccent} strokeWidth={2.4} />
-                    <Text style={styles.navBtnText}>Navigate</Text>
+                    <MapPin size={20} color={C.green} />
+                    <Text style={styles.destName} numberOfLines={1}>
+                      {dest.name}
+                    </Text>
+                    <Text style={styles.destSub}>
+                      {remaining.toFixed(0)} km · {Math.round(dest.minutes * frac)} min
+                    </Text>
                   </TouchableOpacity>
-                }
-              />
+                  <TouchableOpacity onPress={() => Trip.setDestination(null)} hitSlop={10} accessibilityLabel="Remove destination" style={styles.destX}>
+                    <X size={18} color={C.textDim} />
+                  </TouchableOpacity>
+                </View>
+                <TouchableOpacity
+                  style={styles.navBtn}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Navigate to ${dest.name} with Google Maps`}
+                  onPress={() => {
+                    tap();
+                    Linking.openURL(
+                      `https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lon}&travelmode=driving`
+                    ).catch(() => {});
+                  }}
+                >
+                  <Navigation size={18} color={C.onAccent} strokeWidth={2.4} />
+                  <Text style={styles.navBtnText}>Navigate</Text>
+                </TouchableOpacity>
+              </View>
             );
           })()
         ) : routing ? (
@@ -680,9 +680,13 @@ export default function DriveScreen() {
             <Text style={styles.destBtnText}>Calculating route…</Text>
           </View>
         ) : (
-          <TouchableOpacity style={styles.destBtn} onPress={() => setDestSheet(true)} activeOpacity={0.8}>
-            <Search size={18} color={C.blue} />
-            <Text style={styles.destBtnText}>Can I make it? Add destination</Text>
+          <TouchableOpacity style={styles.destRow} onPress={() => setDestSheet(true)} activeOpacity={0.8}>
+            <MapPin size={26} color={C.green} strokeWidth={1.6} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.destRowTitle}>Can I make it?</Text>
+              <Text style={styles.destSub}>Add destination</Text>
+            </View>
+            <ChevronRight size={20} color={C.textDim} />
           </TouchableOpacity>
         )}
 
@@ -964,9 +968,21 @@ function Stat({ value, unit, label, color }: { value: string; unit?: string; lab
   );
 }
 
-function Stat4({ value, unit, label, last }: { value: string; unit: string; label: string; last?: boolean }) {
-  return (
-    <View style={[styles.stat4, !last && styles.stat4Divider]}>
+function Stat4({
+  value,
+  unit,
+  label,
+  last,
+  onPress,
+}: {
+  value: string;
+  unit: string;
+  label: string;
+  last?: boolean;
+  onPress?: () => void;
+}) {
+  const body = (
+    <>
       <Text style={styles.stat4Value} numberOfLines={1} adjustsFontSizeToFit>
         {value}
         {unit ? <Text style={styles.stat4Unit}> {unit}</Text> : null}
@@ -974,7 +990,15 @@ function Stat4({ value, unit, label, last }: { value: string; unit: string; labe
       <Text style={styles.stat4Label} numberOfLines={1}>
         {label}
       </Text>
-    </View>
+    </>
+  );
+  const st = [styles.stat4, !last && styles.stat4Divider];
+  return onPress ? (
+    <TouchableOpacity style={st} onPress={onPress} activeOpacity={0.7} accessibilityLabel={`${label} ${value}, tap to change`}>
+      {body}
+    </TouchableOpacity>
+  ) : (
+    <View style={st}>{body}</View>
   );
 }
 
@@ -1065,6 +1089,30 @@ function FinishSheet({
 }
 
 const styles = StyleSheet.create({
+  pairRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', marginTop: 18 },
+  pair: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, minHeight: 44 },
+  pairDivider: { borderRightWidth: 1, borderRightColor: C.border },
+  pairValue: { fontSize: 22, fontFamily: F.regular, color: C.text },
+  pairStatus: { fontSize: 12, fontFamily: F.semibold },
+  pairLabel: { fontSize: 12.5, fontFamily: F.regular, color: C.textDim },
+  matchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 22, marginTop: 16 },
+  matchBtn: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, borderColor: C.borderHi, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
+  matchValue: { fontSize: 30, fontFamily: F.regular, color: C.text },
+  reserveCard: { backgroundColor: C.card, borderRadius: 20, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, marginBottom: 10 },
+  reserveTitle: { fontSize: 16, fontFamily: F.semibold, color: C.text, marginBottom: 10 },
+  destCard: { backgroundColor: C.card, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 14 },
+  destTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  destIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  destTitle: { fontSize: 18, fontFamily: F.semibold, color: C.text },
+  destSub: { fontSize: 12.5, fontFamily: F.regular, color: C.textDim },
+  destPct: { fontSize: 30, lineHeight: 34, fontFamily: F.display },
+  destHint: { fontSize: 13, fontFamily: F.medium, color: C.amber, marginTop: 10 },
+  destBottom: { flexDirection: 'row', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.border },
+  destPlace: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  destName: { flex: 1, fontSize: 14, fontFamily: F.medium, color: C.text },
+  destX: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -12 },
+  destRow: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 64, paddingHorizontal: 18, backgroundColor: C.card, borderRadius: 20 },
+  destRowTitle: { fontSize: 16, fontFamily: F.medium, color: C.text },
   wordmark: { fontSize: 13, fontFamily: F.semibold, color: C.text, letterSpacing: 7 },
   statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   statusBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
@@ -1168,8 +1216,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 4,
     padding: 3,
-    marginTop: 12,
-    backgroundColor: C.card,
+    backgroundColor: C.bg,
     borderWidth: 1,
     borderColor: C.border,
     borderRadius: 14,
