@@ -229,9 +229,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: C.green,
+    backgroundColor: C.btn,
     borderRadius: 16,
     paddingVertical: 16,
   },
-  addText: { color: '#06240F', fontFamily: F.bold, fontSize: 16 },
+  addText: { color: C.onAccent, fontFamily: F.bold, fontSize: 16 },
 });

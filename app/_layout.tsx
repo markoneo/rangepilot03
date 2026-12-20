@@ -5,16 +5,16 @@ import { StatusBar } from 'expo-status-bar';
 import { useFrameworkReady } from '@/hooks/useFrameworkReady';
 import { useFonts } from 'expo-font';
 import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-} from '@expo-google-fonts/inter';
-import { BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold } from '@expo-google-fonts/bricolage-grotesque';
+  Montserrat_300Light,
+  Montserrat_400Regular,
+  Montserrat_500Medium,
+  Montserrat_600SemiBold,
+} from '@expo-google-fonts/montserrat';
 import * as SplashScreen from 'expo-splash-screen';
 import { migrateToLocal } from '@/utils/migrateLocal';
 import { FastDropAlert } from '@/components/FastDropAlert';
 import { resumeTrackingIfNeeded } from '@/utils/tripTracker';
+import { C, isDark } from '@/constants/theme';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -22,12 +22,10 @@ export default function RootLayout() {
   useFrameworkReady();
 
   const [fontsLoaded, fontError] = useFonts({
-    'Inter-Regular': Inter_400Regular,
-    'Inter-Medium': Inter_500Medium,
-    'Inter-SemiBold': Inter_600SemiBold,
-    'Inter-Bold': Inter_700Bold,
-    'Bricolage-Bold': BricolageGrotesque_700Bold,
-    'Bricolage-ExtraBold': BricolageGrotesque_800ExtraBold,
+    'Montserrat-Light': Montserrat_300Light,
+    'Montserrat-Regular': Montserrat_400Regular,
+    'Montserrat-Medium': Montserrat_500Medium,
+    'Montserrat-SemiBold': Montserrat_600SemiBold,
   });
 
   // One-time move of old account data to the device (max ~6 s, never blocks for long).
@@ -120,7 +118,7 @@ export default function RootLayout() {
 
   return (
     <>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#0B0E11' } }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="drive-permission" />
@@ -136,7 +134,7 @@ export default function RootLayout() {
         <Stack.Screen name="+not-found" />
       </Stack>
       <FastDropAlert />
-      <StatusBar style="light" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
     </>
   );
 }
