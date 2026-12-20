@@ -106,7 +106,7 @@ export default function DrivePermissionScreen() {
               activeOpacity={0.85}
               disabled={loading}
             >
-              <MapPin size={18} color="#06130C" strokeWidth={2.5} />
+              <MapPin size={18} color={C.onAccent} strokeWidth={2.5} />
               <Text style={styles.primaryBtnText}>
                 {loading ? 'Requesting...' : 'Enable GPS'}
               </Text>
@@ -118,7 +118,7 @@ export default function DrivePermissionScreen() {
         ) : (
           <>
             <TouchableOpacity style={styles.primaryBtn} onPress={openSettings} activeOpacity={0.85}>
-              <ExternalLink size={18} color="#06130C" strokeWidth={2.5} />
+              <ExternalLink size={18} color={C.onAccent} strokeWidth={2.5} />
               <Text style={styles.primaryBtnText}>Open Settings</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.ghostBtn} onPress={() => router.back()} activeOpacity={0.7}>
