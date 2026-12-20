@@ -56,7 +56,7 @@ const s = StyleSheet.create({
   title: { fontSize: 21, fontFamily: F.displayBold, letterSpacing: -0.4, color: C.text, textAlign: 'center', lineHeight: 25 },
   body: { fontSize: 14.5, fontFamily: F.regular, color: C.textDim, textAlign: 'center', lineHeight: 21, marginTop: 8 },
   primary: { alignSelf: 'stretch', borderRadius: 14, paddingVertical: 15, alignItems: 'center', marginTop: 20 },
-  primaryText: { color: '#06240F', fontFamily: F.bold, fontSize: 16 },
+  primaryText: { color: C.onAccent, fontFamily: F.bold, fontSize: 16 },
   secondary: { alignSelf: 'stretch', paddingVertical: 12, alignItems: 'center', marginTop: 2 },
   secondaryText: { color: C.textDim, fontFamily: F.medium, fontSize: 15 },
 });

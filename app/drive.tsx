@@ -411,13 +411,8 @@ export default function DriveScreen() {
         >
           <ChevronDown size={24} color={C.textDim} strokeWidth={2.2} />
         </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {trip.carName}
-          </Text>
-          <Text style={styles.headerSub} numberOfLines={1}>
-            {paused ? 'Drive paused' : 'Drive in progress'}
-          </Text>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text style={styles.wordmark}>FORTHING</Text>
         </View>
           <View style={[styles.gpsPill, { backgroundColor: gps.bg }]}>
             <View style={[styles.gpsDot, { backgroundColor: gps.fg }]} />
@@ -434,47 +429,67 @@ export default function DriveScreen() {
         showsVerticalScrollIndicator={false}
       >
 
-        {/* Range dial */}
-        <View>
-          <RangeRing
-            km={snap.rangeKm}
-            batteryPct={snap.battery}
-            usablePct={snap.usableBattery}
-            label="Range left"
-            sub={snap.reservePercent > 0 ? `to ${snap.reservePercent}% reserve` : 'to empty'}
-            moving={!paused}
-          />
-          {obd.charging && (
-            <View style={styles.chargeSpot} pointerEvents="none">
-              <ChargingBadge />
-            </View>
+        {/* Status line: OBD (tap to switch it on or off) */}
+        <View style={styles.statusRow}>
+          {obdState.supported ? (
+            <TouchableOpacity
+              style={styles.statusBtn}
+              onPress={onObdButton}
+              activeOpacity={0.7}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: obd.status === 'connected' }}
+              accessibilityLabel="OBD connection"
+            >
+              <View style={[styles.statusDot, { backgroundColor: obdTone.fg }]} />
+              <Text style={styles.statusText}>
+                {obd.status === 'connected' ? 'OBD connected' : obd.status === 'off' || obd.status === 'unsupported-car' ? 'No OBD · estimated' : obdTone.label}
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <Text style={styles.statusText}>{paused ? 'Drive paused' : 'Estimated'}</Text>
           )}
-          {/* speed and distance sit beside the dial */}
-          <View style={[styles.flank, { left: -10 }]} pointerEvents="none">
-            <Text style={[styles.flankValue, { color: paused ? C.text : speedColor(snap.speedKmh) }]}>
-              {paused ? '–' : String(Math.round(snap.speedKmh))}
+          <Text style={styles.statusText}>{paused ? 'Paused' : ''}</Text>
+        </View>
+
+        {/* Range: one big number and a bar */}
+        <View style={styles.heroBox}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Text style={styles.heroKm}>
+              {Math.max(0, Math.round(snap.rangeKm))}
+              <Text style={styles.heroKmUnit}> km</Text>
             </Text>
-            <Text style={styles.flankLabel}>km/h</Text>
+            {obd.charging && <ChargingBadge size={30} />}
           </View>
-          <View style={[styles.flank, { right: -10 }]} pointerEvents="none">
-            <Text style={styles.flankValue}>
-              {snap.distanceKm >= 100 ? snap.distanceKm.toFixed(0) : snap.distanceKm.toFixed(1)}
-            </Text>
-            <Text style={styles.flankLabel}>km driven</Text>
+          <Text style={styles.heroKmLabel}>
+            {snap.reservePercent > 0 ? `Range remaining to ${snap.reservePercent}% reserve` : 'Range remaining'}
+          </Text>
+          <View style={styles.heroTrack}>
+            <View
+              style={[
+                styles.heroFill,
+                { width: `${Math.max(0, Math.min(100, snap.usableBattery))}%`, backgroundColor: batteryColor(snap.battery) },
+              ]}
+            />
           </View>
           {cold && !batt && (
-            <View style={styles.coldSpot}>
+            <View style={{ marginTop: 10 }}>
               <ColdChip tempC={snap.outsideTempC!} onPress={() => setColdOpen(true)} />
+            </View>
+          )}
+          {batt && (
+            <View style={{ marginTop: 10 }}>
+              <BatteryTempChip label={batt.label} shown={batt.shown} tone={batt.tone} onPress={() => setBattOpen(true)} />
             </View>
           )}
         </View>
 
-        {/* battery temperature, centred under the dial, when the car gives it and it is not OK */}
-        {batt && (
-          <View style={styles.battSpot}>
-            <BatteryTempChip label={batt.label} shown={batt.shown} tone={batt.tone} onPress={() => setBattOpen(true)} />
-          </View>
-        )}
+        {/* Speed · driven · consumption · km per 10% */}
+        <View style={styles.stats4}>
+          <Stat4 value={paused ? '–' : String(Math.round(snap.speedKmh))} unit="km/h" label="Speed" />
+          <Stat4 value={snap.distanceKm >= 100 ? snap.distanceKm.toFixed(0) : snap.distanceKm.toFixed(1)} unit="km" label="Driven" />
+          <Stat4 value={(obdLive && snap.recentConsumption != null ? snap.recentConsumption : snap.consumption).toFixed(1)} unit="" label="kWh/100 km" />
+          <Stat4 value={kmPer10.toFixed(0)} unit="km" label="per 10%" last />
+        </View>
 
         {/* Reserve: range to 10 %, to 20 %, or to empty */}
         <View style={styles.seg} accessibilityRole="radiogroup">
@@ -604,10 +619,6 @@ export default function DriveScreen() {
         {obd.error && obd.status !== 'connected' ? <Text style={styles.obdError}>{obd.error}</Text> : null}
         <ObdCarReport />
 
-        <View style={styles.perTen}>
-          <Text style={styles.perTenValue}>{kmPer10.toFixed(0)} km</Text>
-          <Text style={styles.perTenLabel}>per 10% battery</Text>
-        </View>
         {snap.estimatedKm >= 0.1 && (
           <Text style={styles.estNote}>
             {snap.estimatedKm.toFixed(1)} km reconstructed across {snap.gpsGaps} GPS{' '}
@@ -709,8 +720,8 @@ export default function DriveScreen() {
           onPress={() => setFinishOpen(true)}
           activeOpacity={0.85}
         >
-          <Flag size={20} color={C.red} />
-          <Text style={[styles.ctrlText, { color: C.red }]}>Finish</Text>
+          <Flag size={20} color={C.onAccent} />
+          <Text style={[styles.ctrlText, { color: C.onAccent }]}>Finish drive</Text>
         </TouchableOpacity>
       </View>
 
@@ -953,6 +964,20 @@ function Stat({ value, unit, label, color }: { value: string; unit?: string; lab
   );
 }
 
+function Stat4({ value, unit, label, last }: { value: string; unit: string; label: string; last?: boolean }) {
+  return (
+    <View style={[styles.stat4, !last && styles.stat4Divider]}>
+      <Text style={styles.stat4Value} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+        {unit ? <Text style={styles.stat4Unit}> {unit}</Text> : null}
+      </Text>
+      <Text style={styles.stat4Label} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
 function FinishSheet({
   visible,
   snap,
@@ -1040,6 +1065,23 @@ function FinishSheet({
 }
 
 const styles = StyleSheet.create({
+  wordmark: { fontSize: 13, fontFamily: F.semibold, color: C.text, letterSpacing: 7 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+  statusBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  statusDot: { width: 9, height: 9, borderRadius: 5 },
+  statusText: { fontSize: 14, fontFamily: F.regular, color: C.text },
+  heroBox: { alignItems: 'center', marginTop: 18, marginBottom: 22 },
+  heroKm: { fontSize: 112, lineHeight: 120, fontFamily: F.display, color: C.text, letterSpacing: -4.5 },
+  heroKmUnit: { fontSize: 28, fontFamily: F.displayBold, color: C.text, letterSpacing: 0 },
+  heroKmLabel: { fontSize: 15, fontFamily: F.regular, color: C.textDim },
+  heroTrack: { height: 8, borderRadius: 4, backgroundColor: C.border, alignSelf: 'stretch', marginHorizontal: 6, marginTop: 16, overflow: 'hidden' },
+  heroFill: { height: 8, borderRadius: 4 },
+  stats4: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 20, paddingVertical: 14, paddingHorizontal: 4, marginBottom: 10 },
+  stat4: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
+  stat4Divider: { borderRightWidth: 1, borderRightColor: C.border },
+  stat4Value: { fontSize: 25, fontFamily: F.display, color: C.text, letterSpacing: -0.5 },
+  stat4Unit: { fontSize: 12, fontFamily: F.medium, letterSpacing: 0 },
+  stat4Label: { fontSize: 11.5, fontFamily: F.regular, color: C.textDim, marginTop: 3 },
   root: { flex: 1, backgroundColor: C.bg },
   center: { alignItems: 'center', justifyContent: 'center' },
   loading: { color: C.textDim, fontFamily: F.medium, fontSize: 15 },
@@ -1076,7 +1118,7 @@ const styles = StyleSheet.create({
     marginLeft: 10,
   },
   viewBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 9 },
-  viewBtnOn: { backgroundColor: C.blue },
+  viewBtnOn: { backgroundColor: C.btn },
   viewText: { fontSize: 13, fontFamily: F.semibold, color: C.textDim },
   viewTextOn: { color: C.onAccent },
   warn: {
@@ -1133,7 +1175,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   segBtn: { flex: 1, height: 44, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  segBtnOn: { backgroundColor: C.green },
+  segBtnOn: { backgroundColor: C.btn },
   segText: { fontSize: 14, fontFamily: F.bold, color: C.text },
   segTextOn: { color: C.onAccent },
   trio: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
@@ -1229,7 +1271,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     paddingHorizontal: 10,
     alignItems: 'center',
-    backgroundColor: C.blue + '1F',
+    backgroundColor: C.btn + '1F',
     borderWidth: 1,
     borderColor: C.blue + '44',
   },
@@ -1248,8 +1290,8 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 12,
   },
-  chargeAdd: { backgroundColor: C.green, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 },
-  chargeAddText: { color: '#06240F', fontFamily: F.bold, fontSize: 13.5 },
+  chargeAdd: { backgroundColor: C.btn, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 },
+  chargeAddText: { color: C.onAccent, fontFamily: F.bold, fontSize: 13.5 },
   usual: {
     flexDirection: 'row',
     gap: 10,
@@ -1264,7 +1306,7 @@ const styles = StyleSheet.create({
   usualTitle: { color: C.text, fontFamily: F.semibold, fontSize: 14, lineHeight: 19 },
   usualBody: { color: C.textDim, fontFamily: F.regular, fontSize: 12.5, marginTop: 3 },
   usualActions: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 10 },
-  usualUse: { backgroundColor: C.blue, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 },
+  usualUse: { backgroundColor: C.btn, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 },
   usualUseText: { color: C.onAccent, fontFamily: F.semibold, fontSize: 13.5 },
   usualSkip: { color: C.textDim, fontFamily: F.medium, fontSize: 13.5 },
   cold: {
@@ -1294,7 +1336,7 @@ const styles = StyleSheet.create({
   liveBatt: { alignItems: 'center', marginTop: 14 },
   liveBattValue: { fontSize: 44, fontFamily: F.display, letterSpacing: -1.6, lineHeight: 48 },
   liveRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.green },
+  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.btn },
   liveText: { fontSize: 12, fontFamily: F.semibold, color: C.textDim },
   obdReconnect: { alignSelf: 'center', marginTop: 10, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: C.cardHi },
   obdReconnectText: { fontSize: 12.5, fontFamily: F.semibold, color: C.text },
@@ -1335,7 +1377,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     height: 50,
     borderRadius: 16,
-    backgroundColor: C.blue,
+    backgroundColor: C.btn,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1354,7 +1396,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   per10Right: { alignItems: 'flex-end', borderLeftWidth: 1, borderLeftColor: C.blue + '40', paddingLeft: 16 },
-  per10Label: { fontSize: 12, fontFamily: F.semibold, color: '#8B95A1', letterSpacing: 0.4 },
+  per10Label: { fontSize: 12, fontFamily: F.semibold, color: C.textDim, letterSpacing: 0.4 },
   per10Value: { fontSize: 40, fontFamily: F.bold, color: C.text, letterSpacing: -1.5, lineHeight: 46 },
   per10Next: { fontSize: 28, fontFamily: F.bold, color: C.text, letterSpacing: -1, lineHeight: 34 },
   per10Unit: { fontSize: 16, color: C.blue, letterSpacing: 0 },
@@ -1390,7 +1432,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 10,
   },
-  learnedText: { fontSize: 11, fontFamily: F.semibold, color: '#8B95A1' },
+  learnedText: { fontSize: 11, fontFamily: F.semibold, color: C.textDim },
   bottom: {
     position: 'absolute',
     left: 0,
@@ -1412,8 +1454,8 @@ const styles = StyleSheet.create({
     height: 58,
   },
   pause: { backgroundColor: C.cardHi },
-  resume: { backgroundColor: C.blue },
-  finish: { backgroundColor: C.redDim },
+  resume: { backgroundColor: C.btn },
+  finish: { backgroundColor: C.btn },
   ctrlText: { fontSize: 16, fontFamily: F.semibold, color: C.text },
   ctrlTextLight: { fontSize: 16, fontFamily: F.bold, color: C.onAccent },
   overlay: {
@@ -1447,7 +1489,7 @@ const styles = StyleSheet.create({
   },
   sheetHint: { fontSize: 12, fontFamily: F.regular, color: C.textMute, textAlign: 'center', marginTop: 10 },
   saveBtn: {
-    backgroundColor: C.blue,
+    backgroundColor: C.btn,
     borderRadius: 18,
     height: 58,
     alignItems: 'center',

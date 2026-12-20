@@ -402,7 +402,7 @@ const styles = StyleSheet.create({
   cmpValue: { fontSize: 14, fontFamily: F.bold, color: C.text },
   cmpNote: { fontSize: 12, fontFamily: F.regular, color: C.textMute, marginTop: 8, lineHeight: 17 },
   actions: { gap: 10, marginTop: 4 },
-  primary: { backgroundColor: C.blue, borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
+  primary: { backgroundColor: C.btn, borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
   primaryText: { fontSize: 16, fontFamily: F.semibold, color: C.onAccent },
   secondary: {
     backgroundColor: C.card,

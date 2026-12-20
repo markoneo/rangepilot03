@@ -298,7 +298,7 @@ const styles = StyleSheet.create({
   help: { fontSize: 13.5, fontFamily: F.regular, color: C.textDim, lineHeight: 19 },
   note: { fontSize: 13.5, fontFamily: F.medium, color: C.amber, lineHeight: 19 },
   error: { fontSize: 14, fontFamily: F.medium, color: C.red, lineHeight: 20 },
-  main: { minHeight: 52, borderRadius: 14, backgroundColor: C.blue, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
+  main: { minHeight: 52, borderRadius: 14, backgroundColor: C.btn, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
   mainText: { fontSize: 16, fontFamily: F.bold, color: C.onAccent },
   second: {
     minHeight: 52,

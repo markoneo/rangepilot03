@@ -11,6 +11,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getPermissionStatus, requestPermission as requestGeoPermission } from '@/utils/geolocation';
 import { MapPin, ArrowLeft, ExternalLink } from 'lucide-react-native';
+import { C, F } from '@/constants/theme';
 
 type PermState = 'prompt' | 'denied';
 
@@ -59,7 +60,7 @@ export default function DrivePermissionScreen() {
       <View style={styles.content}>
         <View style={styles.iconRing}>
           <View style={styles.iconInner}>
-            <MapPin size={36} color={state === 'denied' ? '#EF4444' : '#34D17A'} strokeWidth={2} />
+            <MapPin size={36} color={state === 'denied' ? '#EF4444' : C.green} strokeWidth={2} />
           </View>
         </View>
 
@@ -133,7 +134,7 @@ export default function DrivePermissionScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#0B0E11',
+    backgroundColor: C.bg,
     paddingHorizontal: 28,
   },
   backBtn: {
@@ -154,7 +155,7 @@ const styles = StyleSheet.create({
     height: 120,
     borderRadius: 60,
     borderWidth: 1,
-    borderColor: '#1B2229',
+    borderColor: C.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 36,
@@ -163,10 +164,10 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: '#12161B',
+    backgroundColor: C.card,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#34D17A',
+    shadowColor: C.green,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.3,
     shadowRadius: 20,
@@ -174,8 +175,8 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 30,
-    fontFamily: 'Inter-Bold',
-    color: '#F2F5F7',
+    fontFamily: F.bold,
+    color: C.text,
     textAlign: 'center',
     letterSpacing: -0.8,
     lineHeight: 38,
@@ -183,8 +184,8 @@ const styles = StyleSheet.create({
   },
   body: {
     fontSize: 15,
-    fontFamily: 'Inter-Regular',
-    color: '#5C6670',
+    fontFamily: F.regular,
+    color: C.textMute,
     textAlign: 'center',
     lineHeight: 24,
     marginBottom: 36,
@@ -203,12 +204,12 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#34D17A',
+    backgroundColor: C.btn,
   },
   featureText: {
     fontSize: 14,
-    fontFamily: 'Inter-Medium',
-    color: '#8B95A1',
+    fontFamily: F.medium,
+    color: C.textDim,
   },
   actions: {
     gap: 12,
@@ -218,10 +219,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    backgroundColor: '#34D17A',
+    backgroundColor: C.btn,
     borderRadius: 18,
     paddingVertical: 18,
-    shadowColor: '#34D17A',
+    shadowColor: C.green,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,
     shadowRadius: 16,
@@ -232,8 +233,8 @@ const styles = StyleSheet.create({
   },
   primaryBtnText: {
     fontSize: 16,
-    fontFamily: 'Inter-SemiBold',
-    color: '#06130C',
+    fontFamily: F.semibold,
+    color: C.onAccent,
   },
   ghostBtn: {
     paddingVertical: 14,
@@ -241,7 +242,7 @@ const styles = StyleSheet.create({
   },
   ghostBtnText: {
     fontSize: 15,
-    fontFamily: 'Inter-Medium',
-    color: '#5C6670',
+    fontFamily: F.medium,
+    color: C.textMute,
   },
 });

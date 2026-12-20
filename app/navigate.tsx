@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
   wait: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   hint: { fontSize: 13, fontFamily: F.medium, color: C.text, opacity: 0.6, textAlign: 'center' },
   msg: { fontSize: 15, fontFamily: F.medium, color: C.text, textAlign: 'center' },
-  back: { height: 46, paddingHorizontal: 22, borderRadius: 14, backgroundColor: C.blue, justifyContent: 'center' },
+  back: { height: 46, paddingHorizontal: 22, borderRadius: 14, backgroundColor: C.btn, justifyContent: 'center' },
   backText: { fontSize: 15, fontFamily: F.semibold, color: C.onAccent },
   chip: {
     position: 'absolute',

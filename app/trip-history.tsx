@@ -30,6 +30,7 @@ import {
   Pencil,
   ChartLine as LineChart,
 } from 'lucide-react-native';
+import { C, F } from '@/constants/theme';
 
 export default function TripHistoryScreen() {
   const router = useRouter();
@@ -152,7 +153,7 @@ export default function TripHistoryScreen() {
             value={`${energyUsed} kWh`}
           />
           <TripMeta
-            icon={<Zap size={13} color={isReal ? '#F59E0B' : '#5C6670'} strokeWidth={2} />}
+            icon={<Zap size={13} color={isReal ? '#F59E0B' : C.textMute} strokeWidth={2} />}
             value={`${cons.toFixed(1)} kWh/100`}
             accent={isReal}
           />
@@ -273,7 +274,7 @@ function TripMeta({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#0B0E11',
+    backgroundColor: C.bg,
   },
   header: {
     flexDirection: 'row',
@@ -282,7 +283,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#1B2229',
+    borderBottomColor: C.border,
   },
   backBtn: {
     width: 40,
@@ -292,8 +293,8 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 20,
-    fontFamily: 'Inter-Bold',
-    color: '#34D17A',
+    fontFamily: F.bold,
+    color: C.green,
     letterSpacing: -0.2,
   },
   list: {
@@ -301,17 +302,17 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   hint: {
-    color: '#8B95A1',
+    color: C.textDim,
     fontSize: 15,
     textAlign: 'center',
     marginBottom: 8,
   },
   tripCard: {
-    backgroundColor: '#12161B',
+    backgroundColor: C.card,
     borderRadius: 18,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#1B2229',
+    borderColor: C.border,
     gap: 12,
   },
   tripTopRow: {
@@ -325,14 +326,14 @@ const styles = StyleSheet.create({
   },
   tripDate: {
     fontSize: 12,
-    fontFamily: 'Inter-Regular',
-    color: '#5C6670',
+    fontFamily: F.regular,
+    color: C.textMute,
     marginBottom: 2,
   },
   tripCar: {
     fontSize: 14,
-    fontFamily: 'Inter-SemiBold',
-    color: '#8B95A1',
+    fontFamily: F.semibold,
+    color: C.textDim,
   },
   iconBtn: {
     width: 32,
@@ -345,9 +346,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#0B0E11',
+    backgroundColor: C.bg,
     borderWidth: 1,
-    borderColor: '#1B2229',
+    borderColor: C.border,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -355,12 +356,12 @@ const styles = StyleSheet.create({
   titleText: {
     flex: 1,
     fontSize: 14,
-    fontFamily: 'Inter-SemiBold',
-    color: '#F2F5F7',
+    fontFamily: F.semibold,
+    color: C.text,
   },
   titlePlaceholder: {
-    color: '#5C6670',
-    fontFamily: 'Inter-Regular',
+    color: C.textMute,
+    fontFamily: F.regular,
   },
   tripDistRow: {
     flexDirection: 'row',
@@ -369,8 +370,8 @@ const styles = StyleSheet.create({
   },
   tripDistValue: {
     fontSize: 28,
-    fontFamily: 'Inter-Bold',
-    color: '#F2F5F7',
+    fontFamily: F.bold,
+    color: C.text,
     letterSpacing: -0.8,
   },
   tripMetaRow: {
@@ -382,15 +383,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#1B2229',
+    backgroundColor: C.border,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
   },
   metaValue: {
     fontSize: 12,
-    fontFamily: 'Inter-Medium',
-    color: '#8B95A1',
+    fontFamily: F.medium,
+    color: C.textDim,
   },
   metaValueAccent: {
     color: '#F59E0B',
@@ -406,28 +407,28 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: '#12161B',
+    backgroundColor: C.card,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: '#1B2229',
+    borderColor: C.border,
   },
   emptyTitle: {
     fontSize: 20,
-    fontFamily: 'Inter-Bold',
-    color: '#F2F5F7',
+    fontFamily: F.bold,
+    color: C.text,
     letterSpacing: -0.3,
   },
   emptyBody: {
     fontSize: 14,
-    fontFamily: 'Inter-Regular',
-    color: '#5C6670',
+    fontFamily: F.regular,
+    color: C.textMute,
     textAlign: 'center',
     lineHeight: 22,
   },
   emptyBtn: {
-    backgroundColor: '#34D17A',
+    backgroundColor: C.btn,
     borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 28,
@@ -435,8 +436,8 @@ const styles = StyleSheet.create({
   },
   emptyBtnText: {
     fontSize: 15,
-    fontFamily: 'Inter-SemiBold',
-    color: '#06130C',
+    fontFamily: F.semibold,
+    color: C.onAccent,
   },
   modalBackdrop: {
     flex: 1,
@@ -451,28 +452,28 @@ const styles = StyleSheet.create({
   modalCard: {
     width: '100%',
     maxWidth: 400,
-    backgroundColor: '#12161B',
+    backgroundColor: C.card,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#1B2229',
+    borderColor: C.border,
     padding: 20,
     gap: 14,
   },
   modalTitle: {
     fontSize: 16,
-    fontFamily: 'Inter-Bold',
-    color: '#F2F5F7',
+    fontFamily: F.bold,
+    color: C.text,
   },
   modalInput: {
-    backgroundColor: '#0B0E11',
+    backgroundColor: C.bg,
     borderWidth: 1,
-    borderColor: '#1B2229',
+    borderColor: C.border,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
-    fontFamily: 'Inter-Regular',
-    color: '#F2F5F7',
+    fontFamily: F.regular,
+    color: C.text,
   },
   modalActions: {
     flexDirection: 'row',
@@ -489,15 +490,15 @@ const styles = StyleSheet.create({
   },
   modalBtnGhostText: {
     fontSize: 14,
-    fontFamily: 'Inter-SemiBold',
-    color: '#8B95A1',
+    fontFamily: F.semibold,
+    color: C.textDim,
   },
   modalBtnPrimary: {
-    backgroundColor: '#34D17A',
+    backgroundColor: C.btn,
   },
   modalBtnPrimaryText: {
     fontSize: 14,
-    fontFamily: 'Inter-SemiBold',
-    color: '#06130C',
+    fontFamily: F.semibold,
+    color: C.onAccent,
   },
 });

@@ -240,8 +240,8 @@ const s = StyleSheet.create({
   help: { color: C.textMute, fontFamily: F.regular, fontSize: 11.5, marginTop: 6 },
   calc: { color: C.green, fontFamily: F.semibold, fontSize: 13, marginTop: 8 },
   error: { color: C.red, fontFamily: F.medium, fontSize: 13, marginTop: 14, textAlign: 'center' },
-  save: { backgroundColor: C.green, borderRadius: 14, paddingVertical: 15, alignItems: 'center', marginTop: 20 },
-  saveText: { color: '#06240F', fontFamily: F.bold, fontSize: 16 },
+  save: { backgroundColor: C.btn, borderRadius: 14, paddingVertical: 15, alignItems: 'center', marginTop: 20 },
+  saveText: { color: C.onAccent, fontFamily: F.bold, fontSize: 16 },
   cancel: { paddingVertical: 12, alignItems: 'center' },
   cancelText: { color: C.textDim, fontFamily: F.medium, fontSize: 15 },
 });

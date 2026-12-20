@@ -450,7 +450,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   segBtn: { flex: 1, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  segBtnOn: { backgroundColor: C.blue },
+  segBtnOn: { backgroundColor: C.btn },
   segText: { fontSize: 15, fontFamily: F.semibold, color: C.text },
   segTextOn: { color: C.onAccent },
   power: {
@@ -478,7 +478,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 50,
     borderRadius: 16,
-    backgroundColor: C.blue,
+    backgroundColor: C.btn,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

@@ -36,7 +36,11 @@ import { useObd } from '@/hooks/useObd';
 import { ChargingBadge } from '@/components/ChargingBadge';
 import { connectObd, disconnectObd, obdOwnPicker } from '@/utils/obd';
 import { ObdPicker } from '@/components/ObdPicker';
-import { Bluetooth } from 'lucide-react-native';
+import { Bluetooth, ChevronDown, Thermometer, TrendingUp, BatteryFull } from 'lucide-react-native';
+import { Image } from 'react-native';
+import { CarPicker } from '@/components/CarPicker';
+import { CarLook, DEFAULT_LOOK, carImage, carLookName, loadCarLook } from '@/utils/carLook';
+import { getPackTemp, subscribePackTemp } from '@/utils/packTemp';
 
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
   const STYLE_ID = 'rp-battery-slider-style-v2';
@@ -97,6 +101,13 @@ export default function HomeScreen() {
   // Live battery % from the car, for users with an OBD adapter
   const { obd, supported: obdSupported, enabled: obdEnabled, live: obdLive } = useObd();
   const [obdPicker, setObdPicker] = useState(false);
+  const [look, setLook] = useState<CarLook>(DEFAULT_LOOK);
+  const [carPicker, setCarPicker] = useState(false);
+  const [packTemp, setPackTemp] = useState(getPackTemp());
+  useEffect(() => {
+    loadCarLook().then(setLook).catch(() => {});
+    return subscribePackTemp(() => setPackTemp(getPackTemp()));
+  }, []);
   useEffect(() => {
     if (obdLive && obd.soc != null) setBattery(obd.soc);
   }, [obdLive, obd.soc]);
@@ -261,12 +272,22 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.topBar}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.carName} numberOfLines={1}>
-              {car.carName}
+          <TouchableOpacity
+            style={{ flex: 1, minHeight: 44 }}
+            onPress={() => setCarPicker(true)}
+            activeOpacity={0.7}
+            accessibilityLabel="My car: change model and colour"
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.carName} numberOfLines={1}>
+                My car
+              </Text>
+              <ChevronDown size={20} color={C.text} />
+            </View>
+            <Text style={styles.carSub} numberOfLines={1}>
+              {carLookName(look)}
             </Text>
-            <Text style={styles.carSub}>{car.batteryCapacity} kWh battery</Text>
-          </View>
+          </TouchableOpacity>
           <TouchableOpacity
             style={styles.settingsBtn}
             onPress={() => router.push('/settings')}
@@ -293,22 +314,68 @@ export default function HomeScreen() {
           </TouchableOpacity>
         )}
 
-        {/* Range + battery: one block */}
-        <View style={styles.heroTop}>
-          <Text style={styles.heroLabel}>Estimated range</Text>
-          {cold && <ColdChip tempC={tempC!} onPress={() => setColdOpen((o) => !o)} />}
-        </View>
-        <View style={styles.heroRow}>
-          <Text style={styles.heroValue}>
-            {Math.round(range)}
-            <Text style={styles.heroUnit}> km</Text>
-          </Text>
-          {obd.charging && (
-            <View style={styles.heroCharge}>
-              <ChargingBadge size={52} />
+        {/* Range, or the battery % while the car is charging */}
+        {obdLive && obd.charging ? (
+          <View style={styles.hero}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text style={styles.heroValue}>
+                {Math.round(battery)}
+                <Text style={styles.heroPct}>%</Text>
+              </Text>
+              <ChargingBadge size={30} />
             </View>
-          )}
-        </View>
+            <View style={styles.heroTrack}>
+              <View style={[styles.heroFill, { width: `${battery}%` }]} />
+            </View>
+            <Text style={styles.heroSecond}>
+              {Math.round(range)} km <Text style={styles.heroSecondDim}>estimated range</Text>
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.hero}>
+            <Text style={styles.heroValue}>
+              {Math.round(range)}
+              <Text style={styles.heroUnit}> km</Text>
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 }}>
+              <Text style={styles.heroLabel}>Estimated range</Text>
+              {cold && <ColdChip tempC={tempC!} onPress={() => setColdOpen((o) => !o)} />}
+            </View>
+            {obdLive ? (
+              <View style={styles.battLive}>
+                <BatteryFull size={30} color={bColor} strokeWidth={1.6} />
+                <Text style={styles.battLiveText}>{battery.toFixed(1)}%</Text>
+              </View>
+            ) : (
+              <View style={styles.battStep}>
+                <TouchableOpacity
+                  style={styles.roundBtn}
+                  onPress={() => setBattery((b) => Math.max(1, Math.round(b) - 1))}
+                  onLongPress={() => setBattery((b) => Math.max(1, Math.round(b) - 5))}
+                  delayLongPress={350}
+                  activeOpacity={0.7}
+                  accessibilityLabel="Battery down"
+                >
+                  <Minus size={20} color={C.text} strokeWidth={2} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setBattSheet(true)} activeOpacity={0.7} style={{ alignItems: 'center', minWidth: 110 }}>
+                  <Text style={styles.battValue}>{Math.round(battery)}%</Text>
+                  <Text style={styles.battSub}>Match your car</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.roundBtn}
+                  onPress={() => setBattery((b) => Math.min(100, Math.round(b) + 1))}
+                  onLongPress={() => setBattery((b) => Math.min(100, Math.round(b) + 5))}
+                  delayLongPress={350}
+                  activeOpacity={0.7}
+                  accessibilityLabel="Battery up"
+                >
+                  <Plus size={20} color={C.text} strokeWidth={2} />
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        )}
 
         {coldOpen && cold && (
           <View style={styles.cold}>
@@ -335,80 +402,35 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {obdLive ? (
-          <View style={styles.battRow}>
-            <Text style={[styles.battValue, { color: bColor }]}>{battery.toFixed(1)}%</Text>
-            <View style={styles.liveRow}>
-              <View style={styles.liveDot} />
-              <Text style={styles.battSub}>{usable.toFixed(1)} kWh · live from your car</Text>
+        <Image source={carImage(look)} style={look.model === 't5' ? styles.carPhoto : styles.car} resizeMode={look.model === 't5' ? 'cover' : 'contain'} accessibilityLabel={carLookName(look)} />
+
+        <View style={styles.tiles}>
+          <View style={[styles.tile, styles.tileDivider]}>
+            <Thermometer size={26} color={C.green} strokeWidth={1.6} />
+            <View>
+              {packTemp ? (
+                <>
+                  <Text style={styles.tileValue}>
+                    {packTemp.low === packTemp.high ? `${packTemp.low}°C` : `${packTemp.low}–${packTemp.high}°C`}
+                  </Text>
+                  <Text style={styles.tileLabel}>Battery temp</Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.tileValue}>{tempC != null ? `${Math.round(tempC)}°C` : '–'}</Text>
+                  <Text style={styles.tileLabel}>Outside</Text>
+                </>
+              )}
             </View>
           </View>
-        ) : (
-          <>
-            <View style={styles.battStep}>
-              <TouchableOpacity
-                style={styles.roundBtn}
-                onPress={() => setBattery((b) => Math.max(1, Math.round(b) - 1))}
-                onLongPress={() => setBattery((b) => Math.max(1, Math.round(b) - 5))}
-                delayLongPress={350}
-                activeOpacity={0.7}
-                accessibilityLabel="Battery down"
-              >
-                <Minus size={20} color={C.text} strokeWidth={2.5} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setBattSheet(true)} activeOpacity={0.7} style={{ alignItems: 'center' }}>
-                <Text style={[styles.battValue, { color: bColor }]}>{Math.round(battery)}%</Text>
-                <Text style={styles.battSub}>{usable.toFixed(1)} kWh · match your car</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.roundBtn}
-                onPress={() => setBattery((b) => Math.min(100, Math.round(b) + 1))}
-                onLongPress={() => setBattery((b) => Math.min(100, Math.round(b) + 5))}
-                delayLongPress={350}
-                activeOpacity={0.7}
-                accessibilityLabel="Battery up"
-              >
-                <Plus size={20} color={C.text} strokeWidth={2.5} />
-              </TouchableOpacity>
+          <TouchableOpacity style={[styles.tile, { paddingLeft: 18 }]} onPress={() => setConsSheet(true)} activeOpacity={0.7}>
+            <TrendingUp size={26} color={C.green} strokeWidth={1.6} />
+            <View>
+              <Text style={styles.tileValue}>{consumption.toFixed(1)}</Text>
+              <Text style={styles.tileLabel}>kWh/100 km</Text>
             </View>
-          </>
-        )}
-        {obdLive ? (
-          <View style={styles.liveTrack}>
-            <View style={[styles.liveFill, { width: `${battery}%`, backgroundColor: bColor }]} />
-          </View>
-        ) : Platform.OS !== 'web' ? (
-          <Slider
-            style={styles.slider}
-            minimumValue={1}
-            maximumValue={100}
-            step={1}
-            value={battery}
-            onValueChange={(v) => setBattery(Math.round(v))}
-            minimumTrackTintColor={bColor}
-            maximumTrackTintColor={C.border}
-            thumbTintColor={C.text}
-          />
-        ) : (
-          <input
-            type="range"
-            min={1}
-            max={100}
-            step={1}
-            value={battery}
-            onChange={(e) => setBattery(Number(e.target.value))}
-            style={
-              {
-                width: '100%',
-                height: 40,
-                cursor: 'pointer',
-                touchAction: 'pan-x',
-                '--rp-fill': `linear-gradient(to right, ${bColor} ${battery}%, #1B2229 ${battery}%)`,
-              } as any
-            }
-            className="rp-battery-slider"
-          />
-        )}
+          </TouchableOpacity>
+        </View>
 
         <View style={styles.facts}>
           {reserve > 0 && (
@@ -424,16 +446,9 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {/* Consumption */}
-        <View style={styles.consHead}>
-          <Text style={styles.sectionLabel}>Consumption</Text>
-          <TouchableOpacity onPress={() => setConsSheet(true)} activeOpacity={0.7} hitSlop={10}>
-            <Text style={styles.consValue}>
-              {consumption.toFixed(1)}
-              <Text style={styles.consUnit}> kWh/100 · tap to set</Text>
-            </Text>
-          </TouchableOpacity>
-        </View>
+        {/* Driving style (without OBD the consumption comes from this) */}
+        {!obdLive && <Text style={[styles.sectionLabel, { marginTop: 16 }]}>Driving style</Text>}
+        {!obdLive && (
         <View style={styles.seg}>
           {presetOptions.map((o) => {
             const on = o.value === preset;
@@ -450,7 +465,8 @@ export default function HomeScreen() {
             );
           })}
         </View>
-        {anyLearned && (
+        )}
+        {!obdLive && anyLearned && (
           <Text style={styles.learnNote}>
             ✨ learned from your trips{season && tempC != null ? ` · ${season} weather (${Math.round(tempC)}°C)` : ''}
           </Text>
@@ -579,6 +595,15 @@ export default function HomeScreen() {
 
         <ObdCarReport />
         <ObdPicker visible={obdPicker} onClose={() => setObdPicker(false)} />
+        <CarPicker
+          visible={carPicker}
+          look={look}
+          onClose={() => setCarPicker(false)}
+          onSave={(l) => {
+            setLook(l);
+            setCarPicker(false);
+          }}
+        />
 
         {/* This week */}
         {week.count > 0 && (
@@ -691,10 +716,25 @@ function WeekStat({ value, unit }: { value: string; unit: string }) {
 }
 
 const styles = StyleSheet.create({
+  hero: { alignItems: 'center', marginTop: 2 },
+  heroPct: { fontSize: 34, fontFamily: F.displayBold, color: C.text, letterSpacing: 0 },
+  heroTrack: { height: 8, borderRadius: 4, backgroundColor: C.border, alignSelf: 'stretch', marginHorizontal: 60, marginTop: 10, overflow: 'hidden' },
+  heroFill: { height: 8, borderRadius: 4, backgroundColor: C.green },
+  heroSecond: { fontSize: 19, fontFamily: F.regular, color: C.text, marginTop: 10 },
+  heroSecondDim: { fontSize: 14, color: C.textDim },
+  battLive: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+  battLiveText: { fontSize: 19, fontFamily: F.regular, color: C.text },
+  car: { width: '100%', height: 150, marginTop: 10, marginBottom: 12 },
+  carPhoto: { width: '100%', height: 170, marginTop: 12, marginBottom: 14, borderRadius: 18 },
+  tiles: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.card, borderRadius: 20, paddingVertical: 14, paddingHorizontal: 18 },
+  tile: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 44 },
+  tileDivider: { borderRightWidth: 1, borderRightColor: C.border },
+  tileValue: { fontSize: 22, fontFamily: F.regular, color: C.text },
+  tileLabel: { fontSize: 12.5, fontFamily: F.regular, color: C.textDim },
   root: { flex: 1, backgroundColor: C.bg },
   scroll: { paddingHorizontal: 22, paddingTop: 10 },
   topBar: { flexDirection: 'row', alignItems: 'center', marginBottom: 18, gap: 12 },
-  carName: { fontSize: 22, fontFamily: F.displayBold, color: C.text, letterSpacing: -0.5 },
+  carName: { fontSize: 25, fontFamily: F.medium, color: C.text, letterSpacing: -0.3 },
   carSub: { fontSize: 13, fontFamily: F.regular, color: C.textDim, marginTop: 1 },
   settingsBtn: {
     width: 44,
@@ -720,10 +760,10 @@ const styles = StyleSheet.create({
   heroTop: { flexDirection: 'row', alignItems: 'center' },
   heroRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   heroCharge: { width: 110, alignItems: 'center' },
-  heroLabel: { fontSize: 12, fontFamily: F.semibold, color: C.textDim, letterSpacing: 1, textTransform: 'uppercase' },
+  heroLabel: { fontSize: 15, fontFamily: F.regular, color: C.textDim },
   sectionLabel: { fontSize: 12, fontFamily: F.semibold, color: C.textDim, letterSpacing: 1, textTransform: 'uppercase' },
-  heroValue: { fontSize: 92, fontFamily: F.display, color: C.text, letterSpacing: -4.5, lineHeight: 92, marginTop: 6 },
-  heroUnit: { fontSize: 26, fontFamily: F.displayBold, color: C.textDim, letterSpacing: -0.5 },
+  heroValue: { fontSize: 96, fontFamily: F.display, color: C.text, letterSpacing: -4, lineHeight: 104 },
+  heroUnit: { fontSize: 26, fontFamily: F.displayBold, color: C.text, letterSpacing: 0 },
   cold: {
     flexDirection: 'row',
     gap: 10,
@@ -737,12 +777,12 @@ const styles = StyleSheet.create({
   coldBody: { color: C.textDim, fontFamily: F.regular, fontSize: 12.5, lineHeight: 18, marginTop: 3 },
 
   battRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 14 },
-  battValue: { fontSize: 34, fontFamily: F.display, letterSpacing: -1.2 },
-  battStep: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 },
-  battSub: { fontSize: 12.5, fontFamily: F.medium, color: C.textDim },
+  battValue: { fontSize: 22, fontFamily: F.regular, color: C.text },
+  battStep: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16, marginTop: 8 },
+  battSub: { fontSize: 12, fontFamily: F.regular, color: C.textDim },
   slider: { width: '100%', height: 40 },
   liveRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.green },
+  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.btn },
   liveTrack: { height: 12, borderRadius: 6, backgroundColor: C.border, overflow: 'hidden', marginTop: 14, marginBottom: 14 },
   liveFill: { height: '100%', borderRadius: 6 },
   rowAction: { fontSize: 13, fontFamily: F.semibold, color: C.textDim },
@@ -799,7 +839,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: C.blue,
+    backgroundColor: C.btn,
     borderRadius: 14,
     paddingVertical: 13,
     marginTop: 14,
@@ -825,12 +865,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    backgroundColor: C.blue,
+    backgroundColor: C.btn,
     borderRadius: 18,
     height: 58,
   },
-  startText: { fontSize: 17, fontFamily: F.bold, color: C.onAccent },
+  startText: { fontSize: 19, fontFamily: F.medium, color: C.onAccent },
   tabs: { flexDirection: 'row', marginTop: 6 },
   tab: { flex: 1, alignItems: 'center', gap: 3, paddingVertical: 8 },
-  tabText: { fontSize: 11, fontFamily: F.semibold, color: C.textDim },
+  tabText: { fontSize: 11.5, fontFamily: F.medium, color: C.textDim },
 });
