@@ -1,9 +1,9 @@
 /**
  * Battery temperature for the drive screen, on cars whose battery unit gives
- * it (see PACKS in carScan.ts; today the Forthing S7).
+ * it (see PACKS in carScan.ts; today the Forthing S7 and T5 EV).
  *
  * The battery unit is found once, with the car standing, and remembered. Its
- * twenty temperature sensors are then read when the adapter connects and about
+ * temperature sensors (twenty on the S7, fifteen on the T5) are then read when the adapter connects and about
  * every ten minutes after that: read requests only, the same ones the parked
  * check sends. If the unit stops answering them the reading is given up for
  * this run of the app, so nothing keeps asking a car that does not know them.
@@ -12,8 +12,8 @@
  * timers stop when the app is in the background.
  */
 import { kv } from './kv';
-import { getObd, obdExclusive, subscribeObd } from './obd';
-import { batteryTempVerdict, findPackUnit, readPackEnergy, readPackTemps } from './carScan';
+import { getObd, obdExclusive, obdMakerUnit, subscribeObd } from './obd';
+import { batteryTempVerdict, findPackUnit, forgetPackLayout, readPackEnergy, readPackTemps } from './carScan';
 import * as Trip from './tripTracker';
 
 const UNIT_KEY = 'ev_pack_unit';
@@ -29,6 +29,8 @@ let temp: PackTemp | null = null;
 let unit: string | null | undefined; // undefined: not looked up yet
 let lastTry = 0;
 let running = false;
+/** the unit came from the car's own way of being read (T5), not from a search */
+let unitFromWay = false;
 let givenUp = false;
 let wasConnected = false;
 const listeners = new Set<() => void>();
@@ -66,6 +68,17 @@ async function refresh(): Promise<void> {
   running = true;
   lastTry = Date.now();
   try {
+    // A car read its own way (Forthing T5) has already named its battery unit at connection:
+    // no search, and not the unit remembered from another car.
+    const known = obdMakerUnit();
+    if (known) {
+      unit = known;
+      unitFromWay = true;
+    } else if (unitFromWay) {
+      // another car than last time in this run of the app
+      unit = undefined;
+      unitFromWay = false;
+    }
     if (unit === undefined) {
       const saved = await kv.getItem(UNIT_KEY);
       unit = saved && /^7E[0-7]$/.test(saved) ? saved : null;
@@ -87,7 +100,7 @@ async function refresh(): Promise<void> {
     const read = await obdExclusive((raw) => readPackTemps(raw, address));
     if (!read) {
       // not this car any more, or the unit is busy: forget it and stop for now
-      await kv.setItem(UNIT_KEY, '');
+      if (!known) await kv.setItem(UNIT_KEY, '');
       unit = undefined;
       givenUp = true;
       temp = null;
@@ -159,6 +172,7 @@ subscribeObd(() => {
   if (!connected && wasConnected) {
     // a new connection may be another car
     givenUp = false;
+    forgetPackLayout();
     lastTry = 0;
     lastEnergy = null;
     energyMisses = 0;

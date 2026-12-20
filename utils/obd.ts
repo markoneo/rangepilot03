@@ -220,6 +220,11 @@ const MAKER_WAYS: MakerWay[] = [
 let way: MakerWay | null = null;
 let checkLine: string | null = null;
 
+/** The battery unit's address on a car that is read its own way (Forthing T5: 7E2), else null. */
+export function obdMakerUnit(): string | null {
+  return way ? way.unit : null;
+}
+
 /** The car's own values as read at connection, for Diagnostics. Null on cars read the standard way. */
 export function obdCheckLine(): string | null {
   return way ? checkLine : null;

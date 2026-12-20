@@ -641,11 +641,17 @@ export interface Pack {
 }
 
 /**
- * Battery units known to give their cells, by part number. Forthing S7
- * ("S50EVK-…"): cell n is value 1E00 + n in millivolts (104 cells), the
- * temperature sensors are 1E70–1E83 in one byte each.
+ * Battery units known to give their cells, by part number.
+ * Forthing S7 ("S50EVK-…"): cell n is value 1E00 + n in millivolts (104 cells),
+ * the temperature sensors are 1E70–1E83 in one byte each.
+ * Forthing T5 EV ("SX5GEV-2101100"): 99 cells at 1E21–1E83 in millivolts (they
+ * add up to the pack voltage in 1E00), fifteen temperature sensors at
+ * 1E10–1E1E in one byte each (°C + 40; read 16 and 17 °C in a December scan).
  */
-const PACKS = [{ part: /^S50EVK/, cells: { from: 0x1e00, max: 0x68 }, temps: { from: 0x1e70, max: 0x14 } }];
+const PACKS = [
+  { part: /^S50EVK/, cells: { from: 0x1e00, max: 0x68 }, temps: { from: 0x1e70, max: 0x14 } },
+  { part: /^SX5GEV/, cells: { from: 0x1e21, max: 0x63 }, temps: { from: 0x1e10, max: 0x0f } },
+];
 
 async function readPack(raw: ObdRaw, layout: (typeof PACKS)[number]): Promise<Pack | null> {
   const list = async (from: number, max: number, width: number, ok: (v: number) => boolean) => {
@@ -708,10 +714,26 @@ export async function findPackUnit(raw: ObdRaw): Promise<string | null> {
  * short read requests, nothing else. Null when the unit does not give them
  * (another car), so the caller stops asking.
  */
+/** which battery unit layout the unit at an address has, asked once per connection */
+let layoutAt: { address: string; layout: (typeof PACKS)[number] } | null = null;
+export function forgetPackLayout() {
+  layoutAt = null;
+}
+
 export async function readPackTemps(raw: ObdRaw, address: string): Promise<{ low: number; high: number } | null> {
   if (!/^7E[0-7]$/.test(address)) return null;
   await raw.send(`ATSH${address}`);
-  const { from, max } = PACKS[0].temps;
+  if (!layoutAt || layoutAt.address !== address) {
+    // the unit says which battery it is by its part number: one read request
+    const a = await raw.send('22F187', 3000);
+    if (TROUBLE.test(a)) return null;
+    const data = payload(a);
+    const part = data && data.startsWith('62F187') ? printable(data.slice(6)) : null;
+    const layout = part ? PACKS.find((k) => k.part.test(part)) : undefined;
+    if (!layout) return null;
+    layoutAt = { address, layout };
+  }
+  const { from, max } = layoutAt.layout.temps;
   const out: number[] = [];
   let missed = 0;
   for (let i = 0; i < max && missed < 3; i++) {
