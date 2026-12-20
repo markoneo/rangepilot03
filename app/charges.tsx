@@ -142,7 +142,7 @@ export default function ChargesScreen() {
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
         <TouchableOpacity style={styles.add} onPress={() => setSheet(true)} activeOpacity={0.85}>
-          <Zap size={18} color="#06240F" fill="#06240F" />
+          <Zap size={18} color={C.onAccent} fill={C.onAccent} />
           <Text style={styles.addText}>Add charge</Text>
         </TouchableOpacity>
       </View>

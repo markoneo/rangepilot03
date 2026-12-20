@@ -293,8 +293,8 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 20,
-    fontFamily: F.bold,
-    color: C.green,
+    fontFamily: F.displayBold,
+    color: C.text,
     letterSpacing: -0.2,
   },
   list: {
