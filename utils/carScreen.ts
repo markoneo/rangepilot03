@@ -5,7 +5,7 @@ import { getPackTemp } from './packTemp';
 import { batteryTempVerdict } from './carScan';
 import { loadAppState, loadCarSettings, loadPrefs, savePrefs } from './storage';
 import { destinationRemainingKm, rangeFor } from './trackCore';
-import { estimateArrival, loadRecentPlaces, rememberPlace } from './maps';
+import { computeRoute, estimateArrival, loadRecentPlaces, rememberPlace, routeElevation } from './maps';
 import { connectObd, disconnectObd, getObd, obdEnabled } from './obd';
 import { diagnose, lastDiagnosis, notMeasured, scanBlocked, summarize, voltageVerdict, type Diagnosis } from './carScan';
 import {
@@ -14,20 +14,22 @@ import {
   bubbleAllowed,
   carScreenAvailable,
   hideBubble,
+  onCarAction,
   setCarState,
   showBubble,
   takeCarDestination,
+  takeCarEndDrive,
   takeCarObd,
+  takeCarPlace,
   takeCarReserve,
   type CarState,
 } from '../modules/range-pilot-car';
 
 /**
- * Android Auto: the car screen (range dial, battery, consumption, chargers
- * nearby) is native and can run while this app is closed, so the latest battery,
- * range, consumption and position are handed over here.
- * During a drive that is the live drive; otherwise the values from the home
- * screen. Does nothing on iOS and the web.
+ * Android Auto and CarPlay: the car screen (range, battery, consumption…) is
+ * native, so the latest battery, range, consumption and position are handed
+ * over here. During a drive that is the live drive; otherwise the values from
+ * the home screen. Does nothing on the web.
  */
 
 const DRIVE_EVERY_MS = 5000;
@@ -41,6 +43,46 @@ let recentsAt = 0;
 let speedBand = 0;
 let diagNote = '';
 let diagBusy = false;
+
+const CAR_PLATFORM = Platform.OS === 'android' || Platform.OS === 'ios';
+let carRouting = false;
+
+/**
+ * CarPlay: a recent destination was tapped on the car screen. The route is
+ * calculated here (the car screen has none), like on the phone's drive screen.
+ */
+async function routeFromCar(p: { name: string; address: string; lat: number; lon: number }) {
+  if (carRouting) return;
+  carRouting = true;
+  try {
+    const t = Trip.getTrip();
+    if (!t?.lastFix) return;
+    const r = await computeRoute({ lat: t.lastFix.lat, lon: t.lastFix.lon }, { lat: p.lat, lon: p.lon });
+    if (!r) return;
+    const el = await routeElevation(r.points);
+    if (!Trip.getTrip()) return;
+    await Trip.setDestination({
+      name: p.name,
+      address: p.address,
+      lat: p.lat,
+      lon: p.lon,
+      routeKm: r.km,
+      minutes: r.minutes,
+      netM: el?.netM ?? 0,
+      climbM: el?.climbM ?? 0,
+      descentM: el?.descentM ?? 0,
+      atDistanceKm: Trip.getTrip()?.distanceKm ?? 0,
+      computedAt: Date.now(),
+    });
+    await rememberPlace(p);
+    recentsAt = 0;
+  } catch {
+    // no route: the car screen keeps what it showed
+  } finally {
+    carRouting = false;
+    sync(true);
+  }
+}
 
 /** The last check of the car as lines for the car's Diagnostics screen: the most important first. */
 function diagRows(d: Diagnosis, batteryPct: number, live: boolean): NonNullable<CarState['diag']>['rows'] {
@@ -147,6 +189,16 @@ async function sync(force = false) {
           });
         }
       }
+    }
+    // CarPlay: a recent destination picked or removed, or the drive ended, on the car screen
+    const place = takeCarPlace();
+    if (place && driving) {
+      if (place.clear) await Trip.setDestination(null);
+      else routeFromCar(place);
+    }
+    if (takeCarEndDrive() && Trip.getTrip()) {
+      // like "Finish drive" on the phone without a typed end battery
+      await Trip.finishTrip(null);
     }
     // OBD switched on or off on the car screen (only an adapter used before can be switched on from there)
     const obdWant = takeCarObd();
@@ -323,7 +375,7 @@ function carConsRow(snap: Trip.Snapshot): { consTitle: string; consText: string 
 }
 
 export function refreshCarScreen() {
-  if (Platform.OS === 'android' && carScreenAvailable) sync(true);
+  if (CAR_PLATFORM && carScreenAvailable) sync(true);
 }
 
 /**
@@ -347,7 +399,11 @@ export async function syncBubble() {
   else hideBubble();
 }
 
-if (Platform.OS === 'android' && carScreenAvailable) {
+if (CAR_PLATFORM && carScreenAvailable) {
+  // a tap on the CarPlay screen: answer at once
+  onCarAction(() => {
+    sync(true);
+  });
   // also runs with the app in the background: every GPS fix of a drive ends up here
   Trip.subscribe(() => {
     sync();

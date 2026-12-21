@@ -2,10 +2,10 @@ import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
 
 /**
- * Bridge to the Android Auto part of the app (android/ in this folder).
- * The car screen runs natively and can be opened while the phone app is
- * closed, so the app hands it the latest battery, range and position here.
- * Does nothing on iOS and the web.
+ * Bridge to the car screen: Android Auto (android/ in this folder) and CarPlay
+ * (ios/). The car screen is native, so the app hands it the latest battery,
+ * range and position here. CarPlay has fewer functions than Android Auto: the
+ * ones it lacks do nothing there. Does nothing on the web.
  */
 export interface CarState {
   /** battery % */
@@ -88,8 +88,9 @@ export type CarDestination =
     };
 
 const native =
-  Platform.OS === 'android'
+  Platform.OS === 'android' || Platform.OS === 'ios'
     ? requireOptionalNativeModule<{ setState(json: string): void; takeReserve?(): number;
+        takeEndDrive?(): boolean;
         takeDestination?(): string;
         takeObd?(): string;
         takeDiag?(): boolean;
@@ -124,6 +125,7 @@ export function takeCarReserve(): number | null {
 
 /** Destination picked or cleared on the car screen since the last call, or null. */
 export function takeCarDestination(): CarDestination | null {
+  if (Platform.OS !== 'android') return null;
   try {
     const raw = native?.takeDestination?.();
     if (!raw) return null;
@@ -133,6 +135,40 @@ export function takeCarDestination(): CarDestination | null {
     return d as CarDestination;
   } catch {
     return null;
+  }
+}
+
+/** A place picked from the recent destinations on the CarPlay screen (no route yet), or a request to clear it. */
+export function takeCarPlace(): { clear: true } | { clear?: false; name: string; address: string; lat: number; lon: number } | null {
+  if (Platform.OS !== 'ios') return null;
+  try {
+    const raw = native?.takeDestination?.();
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    if (d?.clear) return { clear: true };
+    if (typeof d?.lat !== 'number' || typeof d?.lon !== 'number') return null;
+    return { name: String(d.name ?? ''), address: String(d.address ?? ''), lat: d.lat, lon: d.lon };
+  } catch {
+    return null;
+  }
+}
+
+/** "End drive" was confirmed on the CarPlay screen since the last call. */
+export function takeCarEndDrive(): boolean {
+  try {
+    return !!native?.takeEndDrive?.();
+  } catch {
+    return false;
+  }
+}
+
+/** A button was tapped on the CarPlay screen: the app should come and take what was chosen. */
+export function onCarAction(cb: () => void): void {
+  if (Platform.OS !== 'ios') return;
+  try {
+    (native as any)?.addListener?.('onAction', cb);
+  } catch {
+    // build without the CarPlay part
   }
 }
 
@@ -206,6 +242,7 @@ export function hideBubble(): void {
  * app is in the background (the app's own timers stand still there on Android).
  */
 export function onNativeTick(cb: () => void): void {
+  if (Platform.OS !== 'android') return;
   try {
     (native as any)?.addListener?.('onTick', cb);
   } catch {

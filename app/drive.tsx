@@ -179,6 +179,17 @@ export default function DriveScreen() {
     toastTimer.current = setTimeout(() => setToast(null), 4500);
   };
 
+  // The drive was ended somewhere else (the CarPlay screen): leave this screen.
+  const hadSnap = useRef(false);
+  const endingHere = useRef(false);
+  useEffect(() => {
+    if (snap) hadSnap.current = true;
+    else if (hadSnap.current && !finishOpen && !endingHere.current) {
+      hadSnap.current = false;
+      router.replace('/');
+    }
+  }, [snap, finishOpen]);
+
   // Load the running trip, or start a new one when coming from "Start drive".
   useEffect(() => {
     (async () => {
@@ -897,12 +908,14 @@ export default function DriveScreen() {
         snap={snap}
         onClose={() => setFinishOpen(false)}
         onSave={async (endBattery) => {
+          endingHere.current = true;
           setFinishOpen(false);
           const saved = await Trip.finishTrip(endBattery);
           if (saved) router.replace({ pathname: '/trip-summary', params: { tripId: saved.id } });
           else router.replace('/');
         }}
         onDiscard={async () => {
+          endingHere.current = true;
           setFinishOpen(false);
           await Trip.discardTrip();
           router.replace('/');
